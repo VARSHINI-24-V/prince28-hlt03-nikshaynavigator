@@ -1258,3 +1258,26 @@ Removed only the stale `arq:result:ingest-item-15` key and restarted the worker.
 
 ### Timing limitation
 - First-run elapsed time was not recorded and is left unspecified.
+
+## Answer key
+
+### Q1. What diagnostic test does NTEP recommend first for a presumptive TB patient?
+
+- **Answer:** Upfront molecular testing using NAAT.
+- **Source:** National Guidelines for Management of DR-TB 2025.
+- **Page:** 23 (database page number).
+- **Evidence:** The guideline states that the programme follows upfront molecular testing for all presumptive TB patients.
+
+### Q2. Who is eligible for TB preventive treatment under the national guidelines?
+
+- **Answer:** PLHIV, household contacts of pulmonary TB patients, and other specified high-risk groups.
+- **Source:** Frequently Asked Questions on PMTPT 2021.
+- **Page:** 2 (database page number).
+- **Evidence:** Question 6 lists PLHIV, household contacts below and above 5 years, and people receiving immunosuppressive therapy, those with silicosis, people on anti-TNF treatment, dialysis patients, and people preparing for transplantation.
+
+### Q3. What support does Ni-kshay Poshan Yojana give to TB patients?
+
+- **Answer:** Financial assistance through Direct Benefit Transfer (DBT) to support nutritional requirements during TB treatment.
+- **Source:** Training Module on Extrapulmonary TB 2023.
+- **Page:** 36 (database page number).
+- **Evidence:** Section 2.4.1.a explains that NPY provides financial incentives directly to TB patients through DBT for nutritional support throughout treatment.
