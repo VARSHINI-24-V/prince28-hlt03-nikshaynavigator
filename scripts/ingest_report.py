@@ -13,8 +13,8 @@ from nikshaynavigator.config import get_settings
 from nikshaynavigator.db.models import Document, IngestItem, IngestJob, Page
 from nikshaynavigator.db.session import make_engine, make_sessionmaker
 
-START = "<!-- INGEST_REPORT_GENERATED_START -->"
-END = "<!-- INGEST_REPORT_GENERATED_END -->"
+START = "<!-- generated:start -->"
+END = "<!-- generated:end -->"
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_PATH = ROOT / "docs" / "INGEST_REPORT.md"

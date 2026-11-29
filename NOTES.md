@@ -524,7 +524,7 @@ Both parsers were tested without OCR for a native-text comparison.
 <!-- D07_PARSER_COMPARISON_END -->
 
 ## D07 — Parsing Corpus Results
-
+<!-- parsers:start -->
 ### Corpus processing
 - Total manifest documents: 15
 - Successfully parsed: 15
@@ -885,6 +885,7 @@ Benchmark characteristics:
 The benchmark cache directory is excluded from Git using `.gitignore`.
 
 ## Benchmark results
+<!-- prompts:start -->
 
 All four prompt versions completed all 20 questions.
 
