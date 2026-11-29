@@ -183,6 +183,51 @@ Remote deployment and GitHub delivery remain pending.
 
 <!-- INGEST_REPORT_GENERATED_END -->
 
+<!-- generated:start -->
+
+## Database-generated ingestion results
+
+- **Generated at (UTC):** 2026-11-29T12:06:17.953183+00:00
+- **Jobs included:** 1
+- **Requested items:** 5
+- **Done:** 5
+- **Skipped:** 0
+- **Failed:** 0
+- **Queued:** 0
+- **Running:** 0
+- **Pages recorded by ingestion items:** 251
+- **Extracted text characters:** 3,676,786
+- **Estimated tokens (characters / 4):** 919,196
+- **Estimated tokens per PDF page:** 562.9
+- **Items retried:** 0
+- **All selected jobs finished:** Yes
+
+### Database document verification
+
+- Distinct ingested documents (`doc_type != record`): 20
+- Distinct external IDs: 20
+- Stored page rows in database: 1633
+- Duplicate external IDs: 0
+
+### Individual ingestion jobs
+
+| Job ID | Created at | Requested | Done | Skipped | Failed | Queued | Running | Pages | Retries |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 138d3195561144cf87e73e5419c9eb71 | 2026-11-27T16:30:43.949991+00:00 | 5 | 5 | 0 | 0 | 0 | 0 | 251 | 0 |
+
+### Retry details
+
+- No retried items in the selected jobs.
+
+### Interpretation
+
+- Ingestion item counts and page totals are read from PostgreSQL.
+- Document uniqueness is checked using `external_id`.
+- Stored page rows are counted independently from item page totals.
+- A job is considered finished when all requested items are in terminal states and none remain queued or running.
+
+<!-- generated:end -->
+
 ## What I learnt
 
 1. I learned that HTTP 202 means the ingestion request is accepted; the worker processes documents asynchronously.
