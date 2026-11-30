@@ -13,7 +13,9 @@ from arq import Retry
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from nikshaynavigator.db.chunks import ChunkRepository
 from nikshaynavigator.db.models import Document, IngestItem
+from nikshaynavigator.ingest.chunk import chunk_pages
 from nikshaynavigator.ingest.fetch import (
     RETRYABLE,
     HostGate,
@@ -237,6 +239,38 @@ async def process(
             status = "done"
 
     pages = int((document.metadata_ or {}).get("pages", 0))
+    # Generate and persist chunks before optional metadata extraction.
+    chunk_repository = ChunkRepository(session)
+    strategy = ctx["settings"].chunk_strategy
+
+    if not await chunk_repository.has_chunks(document.id, strategy):
+        parsed_pages = await chunk_repository.get_pages(document.id)
+
+        chunks = chunk_pages(
+            parsed_pages,
+            strategy=strategy,
+            chunk_tokens=ctx["settings"].chunk_tokens,
+            overlap=ctx["settings"].chunk_overlap,
+        )
+
+        saved_count = await chunk_repository.store_chunks(
+            document.id,
+            strategy,
+            chunks,
+        )
+
+        if saved_count:
+            status = "done"
+
+        logger.info(
+            "Document %s: stored %s chunks using %s strategy",
+            document.id,
+            saved_count,
+            strategy,
+        )
+
+    # Commit parsed pages and chunks before optional extraction.
+    await session.commit()
 
     # Metadata extraction is optional when no prompt/model is configured.
     task = ctx.get("extract")

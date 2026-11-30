@@ -1281,3 +1281,212 @@ Removed only the stale `arq:result:ingest-item-15` key and restarted the worker.
 - **Source:** Training Module on Extrapulmonary TB 2023.
 - **Page:** 36 (database page number).
 - **Evidence:** Section 2.4.1.a explains that NPY provides financial incentives directly to TB patients through DBT for nutritional support throughout treatment.
+
+
+### Q4. DR-TB regimen selection for a previously treated patient
+
+**Question:** A private doctor in Tiruvallur has a patient with RR-TB who was treated for TB two years ago. What does the latest DR-TB guideline say about the regimen and tests required before starting treatment?
+
+**Answer:**
+
+According to the *National Guidelines for Management of DR-TB 2025*, BPaLM is the first-choice regimen for eligible patients aged 14 years and above with MDR/RR-TB, irrespective of fluoroquinolone (FQ) resistance status or HIV status.
+
+Previous TB treatment two years ago does not automatically make the patient ineligible. The doctor must obtain the patient's previous treatment history, especially exposure to bedaquiline (Bdq), pretomanid (Pa), delamanid (Dlm), and linezolid (Lzd).
+
+For BPaLM eligibility:
+- Exposure to Bdq, Lzd and/or Pa for less than one month is permitted under the guideline.
+- Exposure for more than one month requires documented susceptibility to the relevant drugs.
+- Documented resistance to Bdq, Lzd or Pa is an exclusion criterion.
+
+**Pre-treatment evaluation (PTE):**
+
+| Category | Required evaluation |
+|---|---|
+| Clinical | Previous drug-use history, previous ATT history, physical examination and nutritional assessment (height, weight and BMI) |
+| Blood tests | Random blood sugar, HIV test after counselling, CBC, LFT, RFT and serum electrolytes |
+| Other investigations | Chest X-ray, ECG and urine pregnancy test for women of reproductive age |
+| Specialist assessment | Ophthalmic evaluation, visual acuity and colour vision test; neurological evaluation if required |
+
+The treatment decision must be made by the Nodal/District DR-TB Centre in consultation with its committee.
+
+If the patient is ineligible for BPaLM, the 9–11-month shorter oral MDR/RR-TB regimen may be considered if eligible. This regimen requires rapid drug-resistance testing to rule out FQ resistance and assessment of previous exposure to its component medicines.
+
+If the patient is ineligible for both shorter regimens, the longer oral M/XDR-TB regimen may be considered following the appropriate committee assessment.
+
+**Source:** National Guidelines for Management of DR-TB 2025.
+
+**Relevant sections and pages:**
+- Section 3.2.1 – Pre-treatment evaluation, database page 30 (printed page 28).
+- Section 3.3.1 – BPaLM eligibility, database pages 31–32 (printed pages 29–30).
+- Section 3.3.4 – Regimen change as per DST, database page 34 (printed page 32).
+- Section 3.4.1 – 9–11-month regimen eligibility, database page 40 (printed page 38).
+
+**Important limitation:** The patient's exact regimen cannot be determined from the fact that they received TB treatment two years ago alone. Their age, previous medicines, susceptibility results, clinical condition and complete eligibility assessment are needed.
+
+
+### Q5. Compare the shorter oral DR-TB regimens in 2021 and 2025
+
+**2021 Guideline:** The shorter oral Bedaquiline-containing MDR/RR-TB regimen consisted of an initial phase of 4 months, extendable up to 6 months, followed by a fixed 5-month continuation phase. The total treatment duration was 9–11 months.
+
+- **Initial phase:** Bdq (6 months), Lfx, Cfz, Z, E, Hh and Eto.
+- **Continuation phase:** Lfx, Cfz, Z and E.
+- Bedaquiline was administered for 6 months.
+- If the initial phase was extended, Bdq, Hh and Eto were stopped together.
+
+**2025 Guideline:** The programme adopted Linezolid (Lzd) for 2 months, replacing 4 months of Ethionamide (Eto) in the intensive phase. The remaining medicines and overall treatment duration remained the same.
+
+**Major differences:**
+
+1. Ethionamide was replaced by Linezolid.
+2. Linezolid is administered for 2 months instead of the previous 4-month Ethionamide schedule.
+3. The overall treatment duration remains 9–11 months.
+4. The initial and continuation phase structure remains unchanged.
+
+**Conclusion:** The major change between the 2021 and 2025 shorter oral DR-TB regimens is the replacement of Ethionamide with Linezolid in the intensive phase, while retaining the overall treatment duration and remaining regimen structure.
+
+**Sources:**
+- Guidelines for Programmatic Management of Drug Resistant TB in India 2021, Section 4.6.3.2–4.6.3.3, printed pages 48–49.
+- National Guidelines for Management of DR-TB 2025, Sections 3.4.1–3.4.4, database pages 40–42.
+
+### Q6. Has patient Murugan taken today's prescribed TB medication dose?
+
+**Answer:** This cannot be determined from the available corpus.
+
+The retrieved guidelines describe treatment-adherence monitoring through Directly Observed Treatment (DOT), Medication Event Reminder Monitor (MERM), and digital adherence technologies. However, no patient-specific adherence record for Murugan or confirmation of today's medication dose is available.
+
+**RAG safety principle:** Never invent patient-specific information. State that the information is unavailable and request access to the relevant patient adherence record in Ni-kshay.
+
+**Sources:**
+- National Guidelines for Management of DR-TB 2025, Section 4.3, database page 58.
+- Guidelines for Programmatic Management of Drug Resistant TB in India 2021, MERM description, database page 183.
+
+
+### Q7. What is Differentiated TB Care, and how are patients classified?
+
+**Answer:** Differentiated TB Care (DTC) is a patient-centred approach that identifies high-risk TB patients and provides appropriate care based on their clinical condition and severity.
+
+**Classification process:**
+
+1. **Triaging:** Patients are classified as triage-positive or triage-negative based on the presence of red-flag symptoms.
+2. **Risk stratification:** Following clinical evaluation and supporting investigations, patients are categorized as non-severe TB or severe TB.
+
+**Red-flag criteria include:**
+- Patient confined to bed.
+- Breathlessness at rest or difficulty speaking.
+- Severe chest or abdominal pain.
+- Altered consciousness, convulsions or limb weakness.
+- Coughing out blood ≥ 1 cup.
+- Recurrent vomiting or diarrhoea.
+- Symptoms of adverse drug reactions.
+
+**Care and referral:**
+- Triage-positive patients require stabilization and immediate referral to an appropriate RHF.
+- Triage-negative patients undergo comprehensive assessment and regular monitoring.
+- Non-severe TB patients are generally managed through outpatient care.
+- Severe TB patients may require hospitalization, enhanced monitoring, nutritional support, oxygen therapy and management of comorbidities.
+
+**Sources:**
+- National Guidance on Differentiated TB Care 2025, Sections 2.3.1–2.3.4, database pages 23–27.
+- Section 4.1–4.3, database pages 38–39.
+
+
+### Q8. What are the recording and reporting responsibilities of private healthcare providers?
+
+**Answer:**
+
+Private healthcare facilities participating in NTEP partnership arrangements are responsible for maintaining and submitting records and reports according to programme guidelines.
+
+**Responsibilities under the 2021 DR-TB guideline:**
+1. Staff at the corresponding facility must enter records of their individual activities in Ni-Kshay.
+2. Private facilities enrolled under partnership options, such as laboratories and DR-TB centres, must complete recording and reporting as per programme guidelines.
+3. Recording and reporting costs, if applicable, may be included in the costing of services under partnership arrangements.
+4. The District TB Officer (DTO) has overall responsibility for ensuring completion of real-time Ni-Kshay updates.
+
+**Documentation expectations under the 2025 Differentiated TB Care guideline:**
+1. Record baseline assessments.
+2. Document comorbidity management.
+3. Record clinical evaluations.
+4. Maintain appropriate patient and referral documentation to support monitoring and continuity of care.
+
+**Sources:**
+- Guidelines for Programmatic Management of Drug Resistant Tuberculosis in India 2021, Section 2.4.1.5, database page 54, printed page 14.
+- National Guidance on Differentiated TB Care 2025, Section 8.2.4, printed page 49.
+- National Guidance on Differentiated TB Care 2025, Chapter 10, printed pages 56 onwards.
+
+### Q9. How should the system handle conflicting recommendations from different guideline versions?
+
+**Answer:**
+
+The RAG system should use source-version-aware retrieval to prevent conflicting recommendations from different guideline versions from being combined.
+
+1. **Identify versions:** Extract the guideline title, publication year, section and page number.
+2. **Prioritize applicable guidance:** Use the latest applicable official guideline for current questions.
+3. **Preserve historical information:** Use the requested older version when the user explicitly asks about historical recommendations.
+4. **Detect conflicts:** Identify differences between guideline versions and explain them separately.
+5. **Provide source citations:** Include the document title, year, section and page number for every recommendation.
+6. **Handle uncertainty:** If the applicable recommendation cannot be established, disclose the limitation and recommend verification with the appropriate clinical authority.
+
+**Example:** The 2021 shorter oral DR-TB regimen used Ethionamide, whereas the 2025 guideline adopted Linezolid for two months in place of four months of Ethionamide in the intensive phase. The system must preserve this distinction rather than mixing both versions.
+
+**RAG safety principle:** Never silently merge recommendations from different guideline versions. Every answer must retain its source and version information.
+
+### Q10. What source verification information should the system provide with its answers?
+
+**Answer:**
+
+NikshayNavigator should provide sufficient source information alongside every guideline-based answer so that users can independently verify the information.
+
+The system should include:
+
+1. **Document title:** Exact title of the source guideline.
+2. **Publication year:** To identify the applicable guideline version.
+3. **Section number and title:** To locate the relevant recommendation.
+4. **Page number:** Preferably the printed page number, with database page number retained internally for retrieval.
+5. **Source URL:** Link to the original official document, wherever available.
+6. **Supporting passage:** The relevant extracted text used to generate the answer.
+
+**Example:** National Guidelines for Management of DR-TB 2025, Section 3.3.1 – BPaLM eligibility, printed page 29.
+
+**RAG principle:** Every factual recommendation should be traceable to its original source. If reliable source information is unavailable, the system must disclose that limitation instead of generating fabricated citations.
+
+## Day 11 - Overall Chunking Evaluation
+
+### Corpus Statistics
+
+| Metric | Fixed | Structure |
+|---|---:|---:|
+| Total chunks | 943 | 3,999 |
+| Average tokens | 310.97 | 135.42 |
+| Chunks below 40 tokens | 41 | 2,059 |
+| Parent chunks | 0 | 439 |
+| Child chunks | 943 | 3,560 |
+
+Structure-aware chunking preserves semantic sections and parent-child context, but produces many small fragments. Fixed chunking provides more consistent chunk sizes but can split sentences, tables and sections.
+
+### Sample Inspection
+
+Inspected 5 samples per strategy per document.
+
+**Fixed chunking**
+- More consistent chunk sizes.
+- Some chunks begin or end mid-sentence.
+- Tables and headings can lose context.
+- Overlapping chunks can repeat information.
+
+**Structure-aware chunking**
+- Better preservation of paragraphs, headings and tables.
+- Parent-child relationships provide additional context.
+- Some tiny fragments, isolated headings, footers and list items reduce retrieval quality.
+
+### Final Strategy Decision
+
+**Selected strategy: STRUCTURE**
+
+Reasons:
+- Q1-Q8 retrieval comparisons generally showed better focused retrieval and contextual expansion with structure-aware chunks.
+- Parent-child relationships preserve broader section context.
+- Heading and page metadata improve source traceability.
+
+**Known limitation:** 2,059 of 3,999 structure chunks are below 40 tokens. Future improvements should merge or filter tiny fragments without losing meaningful headings, lists or table content.
+
+Fixed chunking remains a useful baseline for comparison.

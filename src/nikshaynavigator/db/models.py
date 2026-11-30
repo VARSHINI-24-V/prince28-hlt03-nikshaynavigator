@@ -59,6 +59,10 @@ class Document(Base):
     pages: Mapped[list["Page"]] = relationship(
         back_populates="document", cascade="all, delete-orphan"
     )
+    chunks: Mapped[list["Chunk"]] = relationship(
+        back_populates="document",
+        cascade="all, delete-orphan",
+    )
 
     __table_args__ = (
         Index("ix_documents_doc_type", "doc_type"),
@@ -95,6 +99,80 @@ class Page(Base):
     __table_args__ = (
         UniqueConstraint("document_id", "page_no", name="uq_pages_document_page"),
         CheckConstraint("page_no >= 1", name="page_no_positive"),
+    )
+
+
+class Chunk(Base):
+    """A searchable chunk generated from a document."""
+
+    __tablename__ = "chunks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    document_id: Mapped[int] = mapped_column(
+        ForeignKey("documents.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    parent_id: Mapped[int | None] = mapped_column(
+        ForeignKey("chunks.id", ondelete="CASCADE"),
+        index=True,
+    )
+
+    strategy: Mapped[str] = mapped_column(String(20))
+    ordinal: Mapped[int]
+    kind: Mapped[str] = mapped_column(String(30))
+
+    page_no: Mapped[int]
+    page_end: Mapped[int]
+
+    headings: Mapped[list[str]] = mapped_column(
+        JSONB,
+        server_default=text("'[]'::jsonb"),
+    )
+
+    metadata_: Mapped[dict[str, Any]] = mapped_column(
+        "metadata",
+        JSONB,
+        server_default=text("'{}'::jsonb"),
+    )
+
+    tokens: Mapped[int] = mapped_column(server_default="0")
+    sha256: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+
+    document: Mapped[Document] = relationship(back_populates="chunks")
+
+    parent: Mapped["Chunk | None"] = relationship(
+        back_populates="children",
+        remote_side=lambda: [Chunk.id],
+    )
+
+    children: Mapped[list["Chunk"]] = relationship(
+        back_populates="parent",
+        cascade="all, delete-orphan",
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "document_id",
+            "strategy",
+            "ordinal",
+            name="uq_chunks_document_strategy_ordinal",
+        ),
+        CheckConstraint("page_no >= 1", name="page_no_positive"),
+        CheckConstraint("page_end >= page_no", name="page_end_valid"),
+        CheckConstraint("tokens >= 0", name="tokens_non_negative"),
+        CheckConstraint(
+            "strategy IN ('fixed', 'structure')",
+            name="valid_chunk_strategy",
+        ),
+        Index(
+            "ix_chunks_metadata_gin",
+            "metadata",
+            postgresql_using="gin",
+            postgresql_ops={"metadata": "jsonb_path_ops"},
+        ),
     )
 
 

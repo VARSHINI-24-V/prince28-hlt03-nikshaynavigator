@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     data_file: Path = Path("data/sample_records.json")
     ocr_lang: str = "eng"
+    # Document chunking (Day 11)
+    chunk_strategy: Literal["fixed", "structure"] = "structure"
+    chunk_tokens: int = 400
+    chunk_overlap: int = 60
     database_url: str
 
 
