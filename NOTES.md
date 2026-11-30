@@ -1448,3 +1448,45 @@ The system should include:
 **Example:** National Guidelines for Management of DR-TB 2025, Section 3.3.1 – BPaLM eligibility, printed page 29.
 
 **RAG principle:** Every factual recommendation should be traceable to its original source. If reliable source information is unavailable, the system must disclose that limitation instead of generating fabricated citations.
+
+## Day 11 - Overall Chunking Evaluation
+
+### Corpus Statistics
+
+| Metric | Fixed | Structure |
+|---|---:|---:|
+| Total chunks | 943 | 3,999 |
+| Average tokens | 310.97 | 135.42 |
+| Chunks below 40 tokens | 41 | 2,059 |
+| Parent chunks | 0 | 439 |
+| Child chunks | 943 | 3,560 |
+
+Structure-aware chunking preserves semantic sections and parent-child context, but produces many small fragments. Fixed chunking provides more consistent chunk sizes but can split sentences, tables and sections.
+
+### Sample Inspection
+
+Inspected 5 samples per strategy per document.
+
+**Fixed chunking**
+- More consistent chunk sizes.
+- Some chunks begin or end mid-sentence.
+- Tables and headings can lose context.
+- Overlapping chunks can repeat information.
+
+**Structure-aware chunking**
+- Better preservation of paragraphs, headings and tables.
+- Parent-child relationships provide additional context.
+- Some tiny fragments, isolated headings, footers and list items reduce retrieval quality.
+
+### Final Strategy Decision
+
+**Selected strategy: STRUCTURE**
+
+Reasons:
+- Q1-Q8 retrieval comparisons generally showed better focused retrieval and contextual expansion with structure-aware chunks.
+- Parent-child relationships preserve broader section context.
+- Heading and page metadata improve source traceability.
+
+**Known limitation:** 2,059 of 3,999 structure chunks are below 40 tokens. Future improvements should merge or filter tiny fragments without losing meaningful headings, lists or table content.
+
+Fixed chunking remains a useful baseline for comparison.

@@ -1,14 +1,18 @@
+import asyncio
 import uuid
 from types import SimpleNamespace
 
 import pytest
 from arq import Retry
-from sqlalchemy import delete
+from pydantic import BaseModel
+from sqlalchemy import delete, select
 
 from nikshaynavigator.config import Settings
 from nikshaynavigator.db.ingest_jobs import IngestRepository
-from nikshaynavigator.db.models import Document, IngestItem, IngestJob
+from nikshaynavigator.db.models import Chunk, Document, IngestItem, IngestJob
 from nikshaynavigator.db.session import make_engine, make_sessionmaker
+from nikshaynavigator.ingest.parse import ParsedDoc, ParsedPage
+from nikshaynavigator.llm.extract import Extraction
 from nikshaynavigator.workers import ingest as ingest_worker
 from nikshaynavigator.workers.ingest import Permanent, ingest_document
 
@@ -256,3 +260,131 @@ async def test_worker_persists_permanent_failure_in_dead_letter(
 
     finally:
         await cleanup_worker_test(engine, session_factory, job_id)
+
+
+async def test_worker_preserves_chunks_when_extraction_fails(
+    database_url, monkeypatch, tmp_path
+):
+    settings = Settings(
+        app_env="ci",
+        database_url=database_url,
+        _env_file=None,
+    )
+    engine = make_engine(settings)
+    session_factory = make_sessionmaker(engine)
+
+    sha = uuid.uuid4().hex * 2
+    source_path = tmp_path / "guideline.pdf"
+
+    parsed = ParsedDoc(
+        parser="test",
+        kind="pdf",
+        title="TB Treatment Guideline",
+        pages=[
+            ParsedPage(
+                page_no=1,
+                text=(
+                    "# TB Treatment\n\nTuberculosis diagnosis and treatment guidelines."
+                ),
+                headings=["TB Treatment"],
+            )
+        ],
+    )
+
+    class MetadataSchema(BaseModel):
+        title: str | None = None
+
+    async def fake_get_file(record, folder, client):
+        return source_path
+
+    async def fake_extract(*args, **kwargs):
+        return Extraction(
+            record=None,
+            attempts=3,
+            errors=["Metadata validation failed"],
+        )
+
+    monkeypatch.setattr(ingest_worker, "get_file", fake_get_file)
+    monkeypatch.setattr(ingest_worker, "sha256_of", lambda path: sha)
+    monkeypatch.setattr(ingest_worker, "parse_file", lambda *args, **kwargs: parsed)
+    monkeypatch.setattr(ingest_worker, "extract", fake_extract)
+
+    context = {
+        "http": None,
+        "parse_lock": asyncio.Lock(),
+        "settings": SimpleNamespace(
+            ocr_lang="eng",
+            chunk_strategy="structure",
+            chunk_tokens=400,
+            chunk_overlap=60,
+        ),
+        "pace": ingest_worker.Pace(12),
+        "gateway": object(),
+        "extract": {
+            "version": "test-v1",
+            "chars": 1000,
+            "schema": MetadataSchema,
+            "prompt": "Extract document metadata.",
+        },
+    }
+
+    record = {
+        "sha256": sha,
+        "path": str(source_path),
+        "url": "https://example.com/guideline.pdf",
+        "title": "TB Treatment Guideline",
+        "source": "ctd",
+        "licence": "Test",
+    }
+
+    item = SimpleNamespace(record=record)
+
+    try:
+        async with session_factory() as session:
+            with pytest.raises(Permanent, match="Metadata validation failed"):
+                await ingest_worker.process(context, session, item)
+
+        async with session_factory() as session:
+            document = await session.scalar(
+                select(Document).where(Document.sha256 == sha)
+            )
+
+            assert document is not None
+
+            chunks = list(
+                (
+                    await session.scalars(
+                        select(Chunk).where(Chunk.document_id == document.id)
+                    )
+                ).all()
+            )
+
+            assert len(chunks) > 0
+
+            first_count = len(chunks)
+
+        # Process the same document again: chunks must not be duplicated.
+        async with session_factory() as session:
+            with pytest.raises(Permanent):
+                await ingest_worker.process(context, session, item)
+
+        async with session_factory() as session:
+            chunks = list(
+                (
+                    await session.scalars(
+                        select(Chunk).where(Chunk.document_id == document.id)
+                    )
+                ).all()
+            )
+
+            assert len(chunks) == first_count
+
+    finally:
+        async with session_factory() as session, session.begin():
+            document = await session.scalar(
+                select(Document).where(Document.sha256 == sha)
+            )
+            if document is not None:
+                await session.delete(document)
+
+        await engine.dispose()
