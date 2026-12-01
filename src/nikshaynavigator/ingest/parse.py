@@ -133,6 +133,54 @@ def _table_to_markdown(table) -> str:
     return "\n".join(lines)
 
 
+def _is_noise_table(table, page_rect) -> bool:
+    """Reject full-page false positives and footer-only detections."""
+
+    x0, y0, x1, y1 = table.bbox
+
+    table_width = max(0, x1 - x0)
+    table_height = max(0, y1 - y0)
+
+    page_area = page_rect.width * page_rect.height
+    table_area = table_width * table_height
+
+    if page_area <= 0:
+        return False
+
+    # Reject detections covering nearly the entire page.
+    if table_area / page_area >= 0.70:
+        return True
+
+    # Reject narrow detections confined to the bottom footer.
+    return y0 >= page_rect.height * 0.92 and table_height <= page_rect.height * 0.05
+
+
+def _is_noise_table(table, page_rect) -> bool:
+    """Reject full-page false positives and footer-only detections."""
+
+    x0, y0, x1, y1 = table.bbox
+
+    table_width = max(0, x1 - x0)
+    table_height = max(0, y1 - y0)
+
+    page_area = page_rect.width * page_rect.height
+    table_area = table_width * table_height
+
+    if page_area <= 0:
+        return False
+
+    # PyMuPDF sometimes detects nearly the entire page as one table.
+    if table_area / page_area >= 0.70:
+        return True
+
+    # Reject narrow detections confined to the bottom footer region.
+    footer_only = (
+        y0 >= page_rect.height * 0.92 and table_height <= page_rect.height * 0.05
+    )
+
+    return footer_only
+
+
 # ==============================
 # HEADER / FOOTER REMOVAL
 # ==============================
@@ -378,7 +426,6 @@ def parse_pdf_pymupdf(
             # 1. Extract native text; OCR only pages with insufficient text.
             for page_no, page in enumerate(pdf_pages, start=1):
                 native_text = clean_text(page.get_text("text", sort=True))
-
                 page_text = native_text
 
                 if ocr_lang and len(native_text) < MIN_CHARS_PER_PAGE:
@@ -500,15 +547,16 @@ def parse_pdf_pymupdf(
 
                 heading_path = [heading for _, heading in heading_stack]
 
-                # OCR output does not preserve original font information,
-                # so OCR pages do not create new font-based headings.
-
+                # 5. Extract genuine tables while rejecting noisy detections.
                 markdown_tables = []
 
                 if len(page.get_drawings()) >= 4:
                     table_finder = page.find_tables()
 
                     for table in table_finder.tables:
+                        if _is_noise_table(table, page.rect):
+                            continue
+
                         markdown = _table_to_markdown(table)
 
                         if markdown.strip():
@@ -526,7 +574,7 @@ def parse_pdf_pymupdf(
                     )
                 )
 
-            # 5. Check whether the document has enough extractable text.
+            # 6. Check whether the document has enough extractable text.
             total_chars = sum(len(page.text) for page in parsed_pages)
 
             if total_chars < MIN_CHARS_PER_PAGE:
@@ -536,8 +584,8 @@ def parse_pdf_pymupdf(
                     reason,
                     f"Only {total_chars} characters extracted.",
                 )
-                # Detect image-based pages with insufficient native text.
 
+            # Detect image-based pages with insufficient native text.
             scanned_pages = [
                 page_no
                 for page_no, pdf_page in enumerate(pdf_pages, start=1)

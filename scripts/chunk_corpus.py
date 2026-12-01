@@ -50,7 +50,9 @@ async def run(args: argparse.Namespace) -> None:
             repository = ChunkRepository(session)
 
             for index, document in enumerate(documents, start=1):
-                if await repository.has_chunks(document.id, strategy):
+                if not args.force and await repository.has_chunks(
+                    document.id, strategy
+                ):
                     skipped += 1
                     print(f"[{index}/{len(documents)}] SKIPPED: {document.title}")
                     continue
@@ -114,6 +116,11 @@ def main() -> None:
         type=int,
         default=None,
         help="Maximum number of documents to process.",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Regenerate chunks even if they already exist.",
     )
 
     args = parser.parse_args()

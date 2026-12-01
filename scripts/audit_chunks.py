@@ -25,6 +25,7 @@ def print_report(rows):
         grouped[(chunk.strategy, title)].append(chunk)
 
     overall = defaultdict(int)
+    oversized_chunks = []
 
     print("\n" + "=" * 65)
     print("RAG CHUNK QUALITY AUDIT")
@@ -32,6 +33,11 @@ def print_report(rows):
 
     for (strategy, title), chunks in sorted(grouped.items()):
         report = audit_chunks(chunks)
+        for chunk in chunks:
+            limit = 1200 if chunk.kind == "parent" else 400
+
+            if chunk.tokens > limit:
+                oversized_chunks.append((chunk, title, limit))
 
         print(f"\nDocument: {title}")
         print(f"Strategy: {strategy.upper()}")
@@ -57,6 +63,23 @@ def print_report(rows):
 
     for metric, value in overall.items():
         print(f"{metric.replace('_', ' ').title()}: {value}")
+
+    if oversized_chunks:
+        print("\n" + "=" * 65)
+        print("OVERSIZED CHUNK DETAILS")
+        print("=" * 65)
+
+        for chunk, title, limit in oversized_chunks:
+            print(f"\nChunk ID: {chunk.id}")
+            print(f"Document: {title}")
+            print(f"Strategy: {chunk.strategy}")
+            print(f"Kind: {chunk.kind}")
+            print(f"Parent ID: {chunk.parent_id}")
+            print(f"Tokens: {chunk.tokens} (limit: {limit})")
+            print(f"Page: {chunk.page_no}-{chunk.page_end}")
+            print(f"Headings: {' > '.join(chunk.headings or [])}")
+            print("-" * 50)
+            print(chunk.text[:500])
 
 
 async def run(args):
