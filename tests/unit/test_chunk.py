@@ -5,6 +5,7 @@ from nikshaynavigator.ingest.chunk import (
     chunk_pages,
     chunk_structure,
     estimate_tokens,
+    group_child_blocks,
     parse_blocks,
     split_large_block,
 )
@@ -245,3 +246,216 @@ def test_chunk_structure_respects_parent_token_limit():
 
     assert len(parents) > 0
     assert all(parent.tokens <= 50 for parent in parents)
+
+
+def test_group_child_blocks_accumulates_until_chunk_budget():
+
+    blocks = [
+        TextBlock(
+            text=f"Clinical guidance section {i}. " + ("Treatment details " * 12),
+            kind="paragraph",
+        )
+        for i in range(8)
+    ]
+
+    grouped = group_child_blocks(blocks, chunk_tokens=400)
+
+    # Blocks should accumulate toward the 400-token budget,
+    # rather than flushing immediately at 40 tokens.
+    assert len(grouped) < len(blocks)
+
+    for chunk in grouped:
+        assert estimate_tokens(chunk.text) <= 400
+
+
+def test_group_child_blocks_preserves_table_and_code_boundaries():
+    from nikshaynavigator.ingest.chunk import group_child_blocks
+
+    blocks = [
+        TextBlock(text="First clinical paragraph. " * 5, kind="paragraph"),
+        TextBlock(
+            text="| Drug | Duration |\n|---|---|\n| Bdq | 6 months |",
+            kind="table",
+        ),
+        TextBlock(text="Second clinical paragraph. " * 5, kind="paragraph"),
+        TextBlock(text="print('clinical calculation')", kind="code"),
+        TextBlock(text="Third clinical paragraph. " * 5, kind="paragraph"),
+    ]
+
+    grouped = group_child_blocks(blocks, chunk_tokens=400)
+
+    assert [block.kind for block in grouped] == [
+        "paragraph",
+        "table",
+        "paragraph",
+        "code",
+        "paragraph",
+    ]
+
+    assert "| Drug | Duration |" in grouped[1].text
+    assert "print('clinical calculation')" in grouped[3].text
+
+
+def test_split_large_table_preserves_content_across_continuations():
+    from nikshaynavigator.ingest.chunk import split_table_block
+
+    clinical_details = "Clinical treatment details " * 30
+
+    table = (
+        "| Regimen | Clinical details |\n"
+        "|---|---|\n"
+        f"| BPaLM | {clinical_details.strip()} |\n"
+        "| Bdq | 6 months |"
+    )
+
+    chunks = split_table_block(table, chunk_tokens=20)
+
+    assert len(chunks) > 1
+
+    for chunk in chunks:
+        assert "| Regimen | Clinical details |" in chunk.text
+        assert "|---|---|" in chunk.text
+
+    bpalm_chunks = [chunk for chunk in chunks if "BPaLM" in chunk.text]
+
+    assert len(bpalm_chunks) > 1
+
+    reconstructed = " ".join(chunk.text.splitlines()[-1] for chunk in bpalm_chunks)
+
+    for word in clinical_details.split():
+        assert word in reconstructed
+
+
+def test_split_table_splits_oversized_cell_and_preserves_context():
+    from nikshaynavigator.ingest.chunk import split_table_block
+
+    identifier = "BPaLM"
+    clinical_details = "Clinical treatment details " * 100
+
+    table = (
+        "| Regimen | Clinical details |\n"
+        "|---|---|\n"
+        f"| {identifier} | {clinical_details.strip()} |"
+    )
+
+    chunks = split_table_block(table, chunk_tokens=80)
+
+    # An oversized row must produce multiple continuation chunks.
+    assert len(chunks) > 1
+
+    for chunk in chunks:
+        # Every continuation retains its table structure.
+        assert "| Regimen | Clinical details |" in chunk.text
+        assert "|---|---|" in chunk.text
+
+        # The identifying attribute must be repeated.
+        assert identifier in chunk.text
+
+        assert chunk.kind == "table"
+
+    # All original clinical words must survive the split.
+    reconstructed = " ".join(
+        part for chunk in chunks for part in chunk.text.splitlines()[2:]
+    )
+
+    for word in clinical_details.split():
+        assert word in reconstructed
+
+
+def test_split_table_preserves_all_columns():
+    from nikshaynavigator.ingest.chunk import split_table_block
+
+    details = "Clinical treatment details " * 60
+    table = (
+        "| Regimen | Duration | Clinical details |\n"
+        "|---|---|---|\n"
+        f"| BPaLM | 6 months | {details.strip()} |"
+    )
+
+    chunks = split_table_block(table, chunk_tokens=80)
+
+    assert len(chunks) > 1
+
+    for chunk in chunks:
+        assert "| Regimen | Duration | Clinical details |" in chunk.text
+        assert "|---|---|---|" in chunk.text
+        assert "BPaLM" in chunk.text
+        assert "6 months" in chunk.text
+
+    reconstructed = " ".join(
+        line.split("|")[3].strip()
+        for chunk in chunks
+        for line in chunk.text.splitlines()[2:]
+    )
+
+    for word in details.split():
+        assert word in reconstructed
+
+
+def test_split_table_handles_oversized_first_column():
+    from nikshaynavigator.ingest.chunk import (
+        estimate_tokens,
+        split_table_block,
+    )
+
+    headers = [f"Column {i}" for i in range(1, 10)]
+    header = "| " + " | ".join(headers) + " |"
+    separator = "|" + "|".join(["---"] * 9) + "|"
+
+    long_content = "Patient clinical history and treatment details " * 50
+    other_cells = [f"Value {i}" for i in range(2, 10)]
+    row = "| " + " | ".join([long_content.strip(), *other_cells]) + " |"
+
+    table = f"{header}\n{separator}\n{row}"
+    chunks = split_table_block(table, chunk_tokens=80)
+
+    assert len(chunks) > 1
+
+    reconstructed = []
+
+    for chunk in chunks:
+        lines = chunk.text.splitlines()
+
+        assert lines[0] == header
+        assert lines[1] == separator
+        assert estimate_tokens(chunk.text) <= 80
+
+        cells = [cell.strip() for cell in lines[2].strip("|").split("|")]
+        assert len(cells) == 9
+
+        reconstructed.append(cells[0])
+
+        for value in other_cells:
+            assert value in cells
+
+    assert " ".join(reconstructed) == " ".join(long_content.split())
+
+
+def test_chunk_structure_preserves_table_continuation_metadata():
+    from nikshaynavigator.ingest.chunk import chunk_structure
+    from nikshaynavigator.ingest.parse import ParsedPage
+
+    page = ParsedPage(
+        page_no=1,
+        text=(
+            "# Treatment\n\n"
+            "| Regimen | Details |\n"
+            "|---|---|\n"
+            "| BPaLM | " + "Clinical treatment details " * 100 + " |"
+        ),
+        headings=["Treatment"],
+    )
+
+    chunks = chunk_structure([page], chunk_tokens=40, overlap=0)
+
+    table_chunks = [
+        chunk
+        for chunk in chunks
+        if chunk.kind == "table" and "table_row_index" in chunk.metadata
+    ]
+
+    assert len(table_chunks) > 1
+
+    for chunk in table_chunks:
+        assert "continuation_index" in chunk.metadata
+        assert "continuation_total" in chunk.metadata

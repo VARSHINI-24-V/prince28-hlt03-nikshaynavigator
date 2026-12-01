@@ -72,6 +72,11 @@ async def test_store_chunks_preserves_parent_child_relationship(db_engine):
                 headings=["Tuberculosis"],
                 tokens=8,
                 parent_ordinal=0,
+                metadata={
+                    "table_row_index": 2,
+                    "continuation_index": 1,
+                    "continuation_total": 3,
+                },
             ),
         ]
 
@@ -95,6 +100,12 @@ async def test_store_chunks_preserves_parent_child_relationship(db_engine):
         assert stored_chunks[0].parent_id is None
         assert stored_chunks[1].parent_id == stored_chunks[0].id
         assert stored_chunks[1].text == "Child chunk about TB diagnosis."
+
+        assert stored_chunks[1].metadata_ == {
+            "table_row_index": 2,
+            "continuation_index": 1,
+            "continuation_total": 3,
+        }
 
 
 async def test_store_chunks_replaces_existing_chunks(db_engine):

@@ -10,6 +10,7 @@ from nikshaynavigator.ingest.parse import (
     ParsedPage,
     ParseError,
     _split_text_into_pages,
+    _table_to_markdown,
     clean_text,
     drop_repeated_lines,
     heading_title,
@@ -268,3 +269,27 @@ def test_detects_scanned_page_but_not_blank_page(tmp_path):
     assert len(result.pages) == 4
     assert result.scanned_pages == [3]
     assert result.pages[3].text.strip() == ""
+
+
+def test_table_to_markdown_preserves_empty_merged_cells():
+    """Do not repeat merged-cell values into empty columns."""
+
+    class FakeHeader:
+        external = False
+        names = ()
+
+    class FakeTable:
+        header = FakeHeader()
+
+        def extract(self):
+            return [
+                ["Patient Name", None, "Age"],
+                ["Varshini", None, "21"],
+            ]
+
+    result = _table_to_markdown(FakeTable())
+    lines = result.splitlines()
+
+    assert lines[0] == "| Column 1 | Column 2 | Column 3 |"
+    assert lines[2] == "| Patient Name |  | Age |"
+    assert lines[3] == "| Varshini |  | 21 |"
