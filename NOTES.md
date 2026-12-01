@@ -1449,44 +1449,165 @@ The system should include:
 
 **RAG principle:** Every factual recommendation should be traceable to its original source. If reliable source information is unavailable, the system must disclose that limitation instead of generating fabricated citations.
 
-## Day 11 - Overall Chunking Evaluation
 
-### Corpus Statistics
+## Day 11 - Overall Chunking Evaluation and Improvements
+
+### 1. Final Corpus Statistics
+
+Token counts are estimates using extracted characters divided by four, not an actual model tokenizer.
 
 | Metric | Fixed | Structure |
 |---|---:|---:|
 | Total chunks | 943 | 3,999 |
-| Average tokens | 310.97 | 135.42 |
-| Chunks below 40 tokens | 41 | 2,059 |
+| Retrieval chunks | 943 | 3,560 |
 | Parent chunks | 0 | 439 |
-| Child chunks | 943 | 3,560 |
+| Average retrieval tokens | 310.97 | 76.01 |
+| Retrieval chunks below 40 tokens | 41 | 2,018 |
+| Oversized retrieval chunks (>400) | 0 | 0 |
 
-Structure-aware chunking preserves semantic sections and parent-child context, but produces many small fragments. Fixed chunking provides more consistent chunk sizes but can split sentences, tables and sections.
+Structure-aware retrieval chunks and parent context chunks are reported separately to avoid double-counting parent content.
 
-### Sample Inspection
+### 2. Token Distribution Histograms
 
-Inspected 5 samples per strategy per document.
+| Estimated token range | Fixed retrieval | Structure child retrieval | Structure parents |
+|---|---:|---:|---:|
+| Below 40 | 41 | 2,018 | 41 |
+| 40–99 | 58 | 612 | 26 |
+| 100–199 | 108 | 524 | 13 |
+| 200–399 | 456 | 348 | 39 |
+| 400–599 | 280 | 58 | 64 |
+| 600+ | 0 | 0 | 256 |
+| Total | 943 | 3,560 | 439 |
 
-**Fixed chunking**
-- More consistent chunk sizes.
-- Some chunks begin or end mid-sentence.
-- Tables and headings can lose context.
-- Overlapping chunks can repeat information.
+The parent distribution is intentionally different because parent chunks provide broader context rather than serving as independent retrieval units.
 
-**Structure-aware chunking**
-- Better preservation of paragraphs, headings and tables.
-- Parent-child relationships provide additional context.
-- Some tiny fragments, isolated headings, footers and list items reduce retrieval quality.
+### 3. Chunk Quality Audit
 
-### Final Strategy Decision
+The audit examined 4,942 stored chunks.
 
-**Selected strategy: STRUCTURE**
+| Audit metric | Result |
+|---|---:|
+| Retrieval chunks with headings | 4,477 |
+| Heading coverage | 99.42% |
+| Missing heading chunks | 26 |
+| Small retrieval chunks | 2,059 |
+| Oversized retrieval chunks | 0 |
+| Oversized parent chunks | 1 |
+| Invalid page references | 0 |
+| Empty chunks | 0 |
+| Duplicate child chunks | 146 |
+| Duplicate standalone chunks | 2 |
+| Duplicate parent chunks | 0 |
+
+Duplicate detection uses exact text comparison after trimming whitespace and case-folding. Repeated templates may be legitimate duplicates; this metric does not establish semantic duplication.
+
+### 4. PDF Table Extraction Investigation
+
+Source document:
+
+Guidelines for Programmatic Management of Drug Resistant Tuberculosis in India 2021.
+
+Source PDF SHA-256 was verified against the manifest.
+
+An investigation of page 329 identified a PDF table extraction issue involving merged cells. The original Markdown conversion repeated merged-cell text across columns.
+
+Changes:
+- Added `_table_to_markdown()` in `src/nikshaynavigator/ingest/parse.py`.
+- Used extracted table cells instead of relying on the default Markdown conversion.
+- Preserved empty cells created by merged cells.
+- Preserved all table columns.
+- Escaped special characters and line breaks.
+- Added parser regression tests.
+
+Fresh extraction verification:
+- Page: 329
+- Extracted characters: 4,717
+- Table blocks: 1
+- Estimated original table size: 630 tokens
+- Output chunks: 2
+- Chunk 1: 355 estimated tokens, 14 data rows.
+- Chunk 2: 313 estimated tokens, 4 data rows.
+- Original table header preserved in both chunks.
+
+### 5. Oversized Table Row Handling
+
+The original implementation assumed the first table column was a permanent identifier and only split subsequent cells.
+
+A regression test using a nine-column table exposed this limitation.
+
+Fix:
+- Updated `split_table_row()` to identify oversized cells across all columns.
+- Split long cell content into continuation pieces.
+- Repeated table headers in every continuation.
+- Preserved short-cell context.
+- Added continuation metadata:
+  - `table_row_index`
+  - `continuation_index`
+  - `continuation_total`
+
+A first-column oversized-content regression test now passes with an 80-token test budget.
+
+Continuation metadata is propagated to child chunks and stored through the chunk repository. Parent chunks do not inherit child-specific continuation metadata.
+
+### 6. Parent-Child Chunk Grouping
+
+Removed the previous 40-token minimum-flush behaviour.
+
+Short structural blocks can now accumulate toward the configured child chunk budget rather than being flushed prematurely.
+
+Parent and child chunks remain separate:
+- Children are retrieval units.
+- Parents provide broader contextual information.
+- Child chunks retain their parent relationship.
+- Table continuation metadata belongs to the corresponding child.
+
+### 7. Bugs Encountered and Fixes
+
+| Issue | Investigation and resolution |
+|---|---|
+| Parent and child statistics were combined | Separated retrieval and parent-context statistics. |
+| Heading coverage calculation was misleading | Calculated coverage using retrieval chunks only. |
+| Merged table cells were repeated | Added custom table-to-Markdown extraction. |
+| Oversized first table column failed | Updated splitting to support every column. |
+| Parent inherited unrelated child metadata | Set parent metadata to an empty dictionary. |
+| Test fixture formatting issues | Corrected formatting with Ruff. |
+| Database integration tests skipped | `TEST_DATABASE_URL` was not configured; no production database was used. |
+
+### 8. Test and Code Quality Results
+
+- Full unit suite: 234 passed.
+- Chunk-specific tests: 19 passed.
+- Parser tests: 18 passed.
+- Chunk audit tests: 5 passed.
+- Ruff lint: passed.
+- Ruff formatting: passed.
+- Git whitespace check: passed.
+
+Database integration tests were not executed in this verification round because `TEST_DATABASE_URL` was not configured. Database metadata persistence therefore remains subject to integration verification.
+
+One optional PySocks dependency warning appeared during testing; it did not cause test failures.
+
+### 9. Strategy Decision
+
+Selected strategy: STRUCTURE
 
 Reasons:
-- Q1-Q8 retrieval comparisons generally showed better focused retrieval and contextual expansion with structure-aware chunks.
-- Parent-child relationships preserve broader section context.
-- Heading and page metadata improve source traceability.
+- Preserves document structure and table context.
+- Maintains parent-child relationships.
+- Provides heading and page metadata for source traceability.
+- Supports contextual expansion during retrieval.
 
-**Known limitation:** 2,059 of 3,999 structure chunks are below 40 tokens. Future improvements should merge or filter tiny fragments without losing meaningful headings, lists or table content.
+Fixed chunking remains the comparison baseline.
 
-Fixed chunking remains a useful baseline for comparison.
+Known limitation:
+2,018 of 3,560 structure child retrieval chunks are below 40 estimated tokens. Further work should reduce unnecessary fragments without destroying meaningful headings, list items or table information.
+
+### 10. Remaining Verification
+
+- Run integration tests against an isolated temporary PostgreSQL database.
+- Verify metadata persistence in PostgreSQL.
+- Verify fresh corpus chunk generation using the updated implementation.
+- Recheck the live worker ingestion flow.
+- Update deployment evidence after the improvement PR is merged.
+
+The updated implementation has passed the local unit test and code-quality checks. Production deployment and database integration verification are not yet claimed.

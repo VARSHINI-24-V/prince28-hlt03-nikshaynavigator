@@ -14,7 +14,6 @@ DEFAULT_CHUNK_OVERLAP = 60
 
 # Structure-aware parent/child configuration.
 PARENT_TOKENS = 1200
-MIN_TOKENS = 40
 
 
 @dataclass
@@ -29,6 +28,7 @@ class ChunkData:
     headings: list[str] = field(default_factory=list)
     tokens: int = 0
     parent_ordinal: int | None = None
+    metadata: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -37,6 +37,7 @@ class TextBlock:
 
     text: str
     kind: str
+    metadata: dict = field(default_factory=dict)
 
 
 def estimate_tokens(text: str) -> int:
@@ -133,54 +134,169 @@ def parse_blocks(text: str) -> list[TextBlock]:
     return blocks
 
 
+def split_table_row(
+    row: str,
+    header: str,
+    separator: str,
+    chunk_tokens: int,
+    row_index: int,
+) -> list[TextBlock]:
+    """Split oversized table cells while preserving all columns and context."""
+
+    cells = [cell.strip() for cell in row.strip("|").split("|")]
+
+    if len(cells) < 2:
+        return [TextBlock(text=f"{header}\n{separator}\n{row}", kind="table")]
+
+    prefix = f"{header}\n{separator}\n"
+    row_overhead = 3 * len(cells) + 1
+    available = chunk_tokens * CHARS_PER_TOKEN - len(prefix) - row_overhead
+
+    if available <= 0:
+        raise ValueError("Table headers exceed the configured chunk budget.")
+
+    # Preserve short cells and split the longest cells first.
+    split_indexes = set()
+    remaining_size = sum(len(cell) for cell in cells)
+
+    for index in sorted(
+        range(len(cells)),
+        key=lambda i: len(cells[i]),
+        reverse=True,
+    ):
+        if remaining_size <= available:
+            break
+
+        split_indexes.add(index)
+        remaining_size -= len(cells[index])
+
+    if not split_indexes:
+        return [TextBlock(text=f"{prefix}{row}", kind="table")]
+
+    cell_limit = (available - remaining_size) // len(split_indexes)
+
+    if cell_limit <= 0:
+        raise ValueError("Table context exceeds the configured chunk budget.")
+
+    def split_cell(value: str) -> list[str]:
+        words = value.split()
+        parts = []
+        current = ""
+
+        for word in words:
+            if len(word) > cell_limit:
+                if current:
+                    parts.append(current)
+                    current = ""
+
+                parts.extend(
+                    word[i : i + cell_limit] for i in range(0, len(word), cell_limit)
+                )
+                continue
+
+            candidate = f"{current} {word}".strip()
+
+            if current and len(candidate) > cell_limit:
+                parts.append(current)
+                current = word
+            else:
+                current = candidate
+
+        if current:
+            parts.append(current)
+
+        return parts or [""]
+
+    split_cells = {index: split_cell(cells[index]) for index in split_indexes}
+
+    total = max(len(parts) for parts in split_cells.values())
+    chunks = []
+
+    for continuation in range(total):
+        output_cells = []
+
+        for index, value in enumerate(cells):
+            if index in split_cells:
+                parts = split_cells[index]
+                output_cells.append(
+                    parts[continuation] if continuation < len(parts) else ""
+                )
+            else:
+                output_cells.append(value)
+
+        table_row = "| " + " | ".join(output_cells) + " |"
+
+        chunks.append(
+            TextBlock(
+                text=f"{prefix}{table_row}",
+                kind="table",
+                metadata={
+                    "table_row_index": row_index,
+                    "continuation_index": continuation,
+                    "continuation_total": total,
+                },
+            )
+        )
+
+    return chunks
+
+
 def split_table_block(
     text: str,
     chunk_tokens: int = DEFAULT_CHUNK_TOKENS,
 ) -> list[TextBlock]:
-    """Split a Markdown table by rows while repeating its header."""
+    """Split Markdown tables while preserving headers and row context."""
 
     lines = [line.strip() for line in text.splitlines() if line.strip()]
 
     if len(lines) < 3 or not lines[0].startswith("|"):
         return [TextBlock(text=text, kind="table")]
 
-    header = lines[0]
-    separator = lines[1]
+    header, separator = lines[:2]
 
     if not separator.startswith("|") or "---" not in separator:
         return [TextBlock(text=text, kind="table")]
 
-    rows = lines[2:]
-    header_text = f"{header}\n{separator}"
-
     chunks = []
     current_rows = []
-    current_tokens = estimate_tokens(header_text)
+    current_tokens = estimate_tokens(f"{header}\n{separator}")
 
-    for row in rows:
-        row_tokens = estimate_tokens(row)
+    def flush():
+        nonlocal current_rows, current_tokens
 
-        if current_rows and current_tokens + row_tokens > chunk_tokens:
+        if current_rows:
             chunks.append(
                 TextBlock(
-                    text=header_text + "\n" + "\n".join(current_rows),
+                    text=f"{header}\n{separator}\n" + "\n".join(current_rows),
                     kind="table",
                 )
             )
             current_rows = []
-            current_tokens = estimate_tokens(header_text)
+            current_tokens = estimate_tokens(f"{header}\n{separator}")
+
+    for row_index, row in enumerate(lines[2:]):
+        row_tokens = estimate_tokens(f"{header}\n{separator}\n{row}")
+
+        if row_tokens > chunk_tokens:
+            flush()
+            chunks.extend(
+                split_table_row(
+                    row=row,
+                    header=header,
+                    separator=separator,
+                    chunk_tokens=chunk_tokens,
+                    row_index=row_index,
+                )
+            )
+            continue
+
+        if current_rows and current_tokens + estimate_tokens(row) > chunk_tokens:
+            flush()
 
         current_rows.append(row)
-        current_tokens += row_tokens
+        current_tokens += estimate_tokens(row)
 
-    if current_rows:
-        chunks.append(
-            TextBlock(
-                text=header_text + "\n" + "\n".join(current_rows),
-                kind="table",
-            )
-        )
-
+    flush()
     return chunks
 
 
@@ -304,9 +420,11 @@ def chunk_fixed(
 def group_child_blocks(
     blocks: list[TextBlock],
     chunk_tokens: int = DEFAULT_CHUNK_TOKENS,
-    min_tokens: int = MIN_TOKENS,
 ) -> list[TextBlock]:
-    """Combine related short blocks into useful child chunks."""
+    """Combine related blocks toward the configured child chunk budget."""
+
+    if chunk_tokens <= 0:
+        raise ValueError("chunk_tokens must be positive")
 
     grouped = []
     current_blocks = []
@@ -345,7 +463,8 @@ def group_child_blocks(
         current_blocks.append(block)
         current_tokens += block_tokens
 
-        if current_tokens >= min_tokens:
+        # Flush only when the target budget is reached.
+        if current_tokens >= chunk_tokens:
             flush()
 
     flush()
@@ -401,7 +520,6 @@ def chunk_structure(
         child_blocks = group_child_blocks(
             child_blocks,
             chunk_tokens=effective_chunk_tokens,
-            min_tokens=MIN_TOKENS,
         )
 
         # Group related blocks into parent chunks.
@@ -444,6 +562,7 @@ def chunk_structure(
                     page_end=page.page_no,
                     headings=page.headings.copy(),
                     tokens=estimate_tokens(parent_text),
+                    metadata={},
                 )
             )
 
@@ -460,6 +579,7 @@ def chunk_structure(
                         headings=page.headings.copy(),
                         tokens=estimate_tokens(block.text),
                         parent_ordinal=current_parent_ordinal,
+                        metadata=block.metadata.copy(),
                     )
                 )
 

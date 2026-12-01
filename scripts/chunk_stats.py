@@ -3,7 +3,7 @@
 import argparse
 import asyncio
 import random
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from sqlalchemy import select
 
@@ -24,7 +24,7 @@ TOKEN_BINS = (
 
 
 def print_statistics(rows):
-    """Print aggregate and per-document chunk statistics."""
+    """Print separate statistics for retrieval and parent-context chunks."""
 
     if not rows:
         print("No chunks found.")
@@ -35,52 +35,73 @@ def print_statistics(rows):
     for chunk, document_title in rows:
         grouped[(chunk.strategy, document_title)].append(chunk)
 
+    def report(label, chunks):
+        if not chunks:
+            print(f"\n{label}: No chunks.")
+            return
+
+        token_counts = [chunk.tokens for chunk in chunks]
+
+        print(f"\n{label}")
+        print(f"Total chunks: {len(chunks)}")
+        print(f"Minimum estimated tokens: {min(token_counts)}")
+        print(f"Average estimated tokens: {sum(token_counts) / len(token_counts):.2f}")
+        print(f"Maximum estimated tokens: {max(token_counts)}")
+        print(
+            f"Small chunks (<{SMALL_CHUNK_TOKENS}): "
+            f"{sum(t < SMALL_CHUNK_TOKENS for t in token_counts)}"
+        )
+
+        print("Token distribution:")
+        for lower, upper, bin_label in TOKEN_BINS:
+            count = sum(lower <= t <= upper for t in token_counts)
+            print(f"  {bin_label}: {count}")
+
     print("\n" + "=" * 75)
-    print("RAG CHUNK STATISTICS")
+    print("RAG CHUNK STATISTICS — SEPARATED BY CHUNK ROLE")
+    print("Token counts are estimates based on characters / 4.")
     print("=" * 75)
 
     for (strategy, title), chunks in sorted(grouped.items()):
-        token_counts = [chunk.tokens for chunk in chunks]
-        kinds = Counter(chunk.kind for chunk in chunks)
+        print(f"\n{'-' * 75}")
+        print(f"DOCUMENT: {title}")
+        print(f"STRATEGY: {strategy.upper()}")
 
-        print(f"\nDocument: {title}")
-        print(f"Strategy: {strategy}")
-        print(f"Total chunks: {len(chunks)}")
-        print(f"Minimum tokens: {min(token_counts)}")
-        print(f"Average tokens: {sum(token_counts) / len(token_counts):.2f}")
-        print(f"Maximum tokens: {max(token_counts)}")
-        print(
-            f"Small chunks (<{SMALL_CHUNK_TOKENS} tokens): "
-            f"{sum(count < SMALL_CHUNK_TOKENS for count in token_counts)}"
-        )
+        if strategy == "fixed":
+            report("STANDALONE RETRIEVAL CHUNKS", chunks)
+            continue
 
-        print("Chunk kinds:")
-        for kind, count in sorted(kinds.items()):
-            print(f"  {kind}: {count}")
+        parents = [c for c in chunks if c.kind == "parent"]
+        children = [c for c in chunks if c.parent_id is not None]
+        other_roots = [c for c in chunks if c.kind != "parent" and c.parent_id is None]
 
-        print("Token distribution:")
-        for lower, upper, label in TOKEN_BINS:
-            count = sum(lower <= tokens <= upper for tokens in token_counts)
-            print(f"  {label}: {count}")
+        report("CHILD RETRIEVAL CHUNKS", children)
+        report("PARENT CONTEXT CHUNKS", parents)
 
-    print("\n" + "-" * 75)
+        if other_roots:
+            report("OTHER ROOT CHUNKS", other_roots)
+
+    print("\n" + "=" * 75)
     print("OVERALL SUMMARY")
-    print("-" * 75)
+    print("=" * 75)
 
-    strategies = defaultdict(list)
-
-    for chunk, _ in rows:
-        strategies[chunk.strategy].append(chunk)
-
-    for strategy, chunks in sorted(strategies.items()):
-        token_counts = [chunk.tokens for chunk in chunks]
+    for strategy in sorted({chunk.strategy for chunk, _ in rows}):
+        chunks = [chunk for chunk, _ in rows if chunk.strategy == strategy]
 
         print(f"\n{strategy.upper()}")
-        print(f"Total chunks: {len(chunks)}")
-        print(f"Average tokens: {sum(token_counts) / len(token_counts):.2f}")
-        print(f"Small chunks (<40): {sum(t < 40 for t in token_counts)}")
-        print(f"Parent chunks: {sum(c.kind == 'parent' for c in chunks)}")
-        print(f"Child chunks: {sum(c.parent_id is not None for c in chunks)}")
+        print(f"Total database rows: {len(chunks)}")
+
+        parents = [c for c in chunks if c.kind == "parent"]
+        children = [c for c in chunks if c.parent_id is not None]
+
+        print(f"Parent context chunks: {len(parents)}")
+        print(f"Child retrieval chunks: {len(children)}")
+
+        if strategy == "fixed":
+            report("STANDALONE RETRIEVAL CHUNKS", chunks)
+        else:
+            report("CHILD RETRIEVAL CHUNKS", children)
+            report("PARENT CONTEXT CHUNKS", parents)
 
 
 def print_samples(rows, sample_size, strategy=None):

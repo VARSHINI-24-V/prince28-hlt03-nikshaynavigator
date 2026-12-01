@@ -86,6 +86,53 @@ def clean_text(text: str) -> str:
     return text.strip()
 
 
+def _table_to_markdown(table) -> str:
+    """Convert extracted table cells to Markdown without filling merged cells."""
+    rows = table.extract()
+
+    if not rows:
+        return ""
+
+    column_count = max(len(row) for row in rows)
+
+    if column_count == 0:
+        return ""
+
+    def format_cell(value) -> str:
+        if value is None:
+            return ""
+
+        text = str(value).strip()
+        text = text.replace("\x07", "")
+        text = text.replace("|", r"\|")
+        text = re.sub(r"\s*\n\s*", "<br>", text)
+
+        return text
+
+    if table.header.external:
+        header = [
+            format_cell(name) or f"Column {index + 1}"
+            for index, name in enumerate(table.header.names)
+        ]
+        header = (header + [f"Column {i + 1}" for i in range(column_count)])[
+            :column_count
+        ]
+    else:
+        header = [f"Column {i + 1}" for i in range(column_count)]
+
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join("---" for _ in range(column_count)) + " |",
+    ]
+
+    for row in rows:
+        cells = [format_cell(value) for value in row]
+        cells.extend([""] * (column_count - len(cells)))
+        lines.append("| " + " | ".join(cells) + " |")
+
+    return "\n".join(lines)
+
+
 # ==============================
 # HEADER / FOOTER REMOVAL
 # ==============================
@@ -462,7 +509,7 @@ def parse_pdf_pymupdf(
                     table_finder = page.find_tables()
 
                     for table in table_finder.tables:
-                        markdown = table.to_markdown()
+                        markdown = _table_to_markdown(table)
 
                         if markdown.strip():
                             markdown_tables.append(markdown)
