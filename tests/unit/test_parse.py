@@ -293,3 +293,57 @@ def test_table_to_markdown_preserves_empty_merged_cells():
     assert lines[0] == "| Column 1 | Column 2 | Column 3 |"
     assert lines[2] == "| Patient Name |  | Age |"
     assert lines[3] == "| Varshini |  | 21 |"
+
+
+def test_parse_pdf_does_not_append_false_positive_table(tmp_path, monkeypatch):
+    """Do not append a full-page false-positive table."""
+
+    path = tmp_path / "guideline.pdf"
+    create_test_pdf(path)
+
+    class FakeHeader:
+        external = False
+        names = ()
+
+    class FakeTable:
+        header = FakeHeader()
+        bbox = (0, 0, 595.276, 841.89)
+
+        def extract(self):
+            return [
+                [
+                    "Tuberculosis treatment guidelines describe diagnosis",
+                    "patient assessment",
+                ],
+                ["Clinical monitoring", "follow-up"],
+            ]
+
+    class FakeTableFinder:
+        def __init__(self):
+            self.tables = [FakeTable()]
+
+    doc = pymupdf.open(path)
+    page = doc[0]
+
+    for x in (50, 110, 170, 230):
+        page.draw_rect(
+            pymupdf.Rect(x, 50, x + 50, 100),
+            color=(0, 0, 0),
+        )
+
+    temporary_path = path.with_name("temporary.pdf")
+    doc.save(temporary_path)
+    doc.close()
+    temporary_path.replace(path)
+
+    monkeypatch.setattr(
+        pymupdf.Page,
+        "find_tables",
+        lambda self: FakeTableFinder(),
+    )
+
+    result = parse_pdf_pymupdf(path)
+    text = result.pages[0].text
+
+    assert text.count("Tuberculosis treatment guidelines") == 1
+    assert result.pages[0].tables == 0

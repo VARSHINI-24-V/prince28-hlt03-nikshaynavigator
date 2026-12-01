@@ -105,47 +105,44 @@ def print_statistics(rows):
 
 
 def print_samples(rows, sample_size, strategy=None):
-    """Print deterministic samples per document and strategy."""
+    """Print deterministic retrieval samples per strategy."""
 
-    grouped = defaultdict(list)
+    candidates = []
 
     for chunk, document_title in rows:
         if strategy and chunk.strategy != strategy:
             continue
 
-        grouped[(chunk.strategy, document_title)].append(chunk)
+        # Exclude structure parent-context chunks.
+        if chunk.strategy == "structure" and chunk.parent_id is None:
+            continue
+
+        candidates.append((chunk, document_title))
 
     print("\n" + "=" * 75)
     print(f"REPRODUCIBLE CHUNK SAMPLES (seed={SEED})")
     print("=" * 75)
 
     rng = random.Random(SEED)
+    count = min(sample_size, len(candidates))
+    samples = rng.sample(candidates, count)
 
-    for (strategy_name, title), candidates in sorted(grouped.items()):
-        count = min(sample_size, len(candidates))
-        samples = rng.sample(candidates, count)
+    for index, (chunk, title) in enumerate(samples, start=1):
+        print(f"\nSample {index}")
+        print(f"Strategy: {chunk.strategy.upper()}")
+        print(f"Document: {title}")
+        print(f"Chunk ID: {chunk.id}")
+        print(f"Ordinal: {chunk.ordinal}")
+        print(f"Kind: {chunk.kind}")
+        print(f"Parent ID: {chunk.parent_id}")
+        print(f"Page: {chunk.page_no}-{chunk.page_end}")
+        print(f"Tokens: {chunk.tokens}")
+        print(f"Headings: {' > '.join(chunk.headings or [])}")
+        print("-" * 60)
+        print(chunk.text[:1800])
 
-        print(f"\n{'=' * 75}")
-        print(f"STRATEGY: {strategy_name.upper()}")
-        print(f"DOCUMENT: {title}")
-        print(f"SAMPLES: {count}")
-        print("=" * 75)
-
-        for index, chunk in enumerate(samples, start=1):
-            print(f"\nSample {index}")
-            print(f"Document: {title}")
-            print(f"Chunk ID: {chunk.id}")
-            print(f"Ordinal: {chunk.ordinal}")
-            print(f"Kind: {chunk.kind}")
-            print(f"Parent ID: {chunk.parent_id}")
-            print(f"Page: {chunk.page_no}-{chunk.page_end}")
-            print(f"Tokens: {chunk.tokens}")
-            print(f"Headings: {' > '.join(chunk.headings or [])}")
-            print("-" * 60)
-            print(chunk.text[:1800])
-
-            if len(chunk.text) > 1800:
-                print("\n[Text truncated for display]")
+        if len(chunk.text) > 1800:
+            print("\n[Text truncated for display]")
 
 
 def print_query_matches(rows, query):

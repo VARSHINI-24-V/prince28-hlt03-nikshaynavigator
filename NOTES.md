@@ -1611,3 +1611,178 @@ Known limitation:
 - Update deployment evidence after the improvement PR is merged.
 
 The updated implementation has passed the local unit test and code-quality checks. Production deployment and database integration verification are not yet claimed.
+
+## Day 11 - Additional Engineering Improvements & Evidence
+
+Beyond the original chunking requirements, several data-quality and reliability issues were investigated and addressed.
+
+### 1. PDF Table Extraction Reliability
+
+**Problem:** PDF table extraction duplicated merged-cell content, creating misleading repeated values in the extracted Markdown tables.
+
+**Investigation and fix:**
+- Inspected the real DR-TB guideline PDF, including page 329.
+- Compared native page text with extracted table cells.
+- Implemented a custom `_table_to_markdown()` conversion in `src/nikshaynavigator/ingest/parse.py`.
+- Preserved empty merged cells instead of repeating their values.
+- Added regression tests for merged cells and special characters.
+
+**Evidence:**
+- Real PDF page 329 was parsed and inspected.
+- The extracted table retained its fields and column structure.
+- `tests/unit/test_parse.py` passed.
+
+### 2. Oversized Table Chunk Handling
+
+**Problem:** Large table rows could exceed the configured chunk budget. Splitting them without care could lose table headers or column context.
+
+**Improvements:**
+- Added oversized table-cell splitting.
+- Preserved table headers and separators across continuation chunks.
+- Handled oversized content in the first column.
+- Preserved continuation metadata in chunk data.
+
+**Evidence:**
+- Added regression tests for oversized rows, multiple columns and oversized first-column content.
+- Verified that split chunks retained table headers and column structure.
+- Verified that reconstructed content retained the expected text.
+
+### 3. Chunk Quality Audit Framework
+
+**Problem:** Aggregate chunk counts alone were insufficient to identify retrieval-quality problems.
+
+**Improvements:**
+- Added `src/nikshaynavigator/ingest/audit.py`.
+- Added `scripts/audit_chunks.py`.
+- Added checks for small and oversized chunks, missing headings, invalid pages, empty content and duplicate content.
+- Separated parent context chunks from child retrieval chunks and fixed standalone chunks.
+
+**Evidence:**
+- Audited 4,942 persisted chunks.
+- Identified 2,018 structure-aware child retrieval chunks below 40 estimated tokens.
+- Identified 26 retrieval chunks without headings.
+- Identified one oversized parent chunk.
+- No empty chunks or invalid page references were reported in this audit.
+
+Note: These audit figures describe the previously persisted corpus, before reprocessing it with the improved chunking implementation.
+
+### 4. Corrected Chunk Statistics
+
+**Problem:** Combining parent and child chunks produced misleading averages because parent text contains aggregated child content.
+
+**Improvement:**
+- Updated `scripts/chunk_stats.py` to report fixed standalone chunks, structure-aware child retrieval chunks and parent context chunks separately.
+- Added token-distribution histograms for each role.
+
+**Engineering decision:** Parent context chunks and child retrieval chunks must be evaluated separately because they serve different purposes.
+
+### 5. Database Metadata Persistence Fix
+
+**Problem:** Child-specific metadata needed to survive database persistence, especially table continuation metadata.
+
+**Fix:**
+- Corrected `ChunkRepository.store_chunks()` in `src/nikshaynavigator/db/chunks.py`.
+- Parent chunks store empty child-specific metadata.
+- Child chunks persist a copy of their own metadata.
+
+**Evidence:**
+- Ran the chunk-store integration tests against local Docker PostgreSQL.
+- Result: 4 passed.
+- Full test suite: 262 passed.
+- Regression coverage verifies metadata persistence and parent-child relationships.
+
+### 6. CI/CD and Production Deployment Verification
+
+**Deployment pipeline:** GitHub Actions -> GHCR -> Render Deploy Hook.
+
+**Evidence:**
+- PR #30 merged into `main`.
+- Merge commit: `e830b2401ada90c0e7e2e379a058055428fb8e89`.
+- CD workflow #24 completed successfully.
+- Render deployment #23 became Live.
+- The commit-specific image was deployed:
+  `ghcr.io/varshini-24-v/prince28-hlt03-nikshaynavigator:sha-e830b2401ada90c0e7e2e379a058055428fb8e89`
+- Production smoke tests passed:
+  - `/health` returned HTTP 200 with the expected version.
+  - `/ready` returned HTTP 200 and database connectivity was healthy.
+  - Document and usage endpoints returned HTTP 200.
+
+### Overall Engineering Impact
+
+The work extended beyond implementing chunking strategies. It addressed PDF extraction correctness, table-boundary preservation, retrieval-chunk observability, metadata integrity, regression testing and production deployment verification.
+
+**Remaining validation:** Reprocess the existing corpus safely, compare the new chunk statistics against the baseline, perform itemised spot checks and verify live-worker ingestion. These are not claimed as completed by this section.
+
+
+## Day 11 - Itemised Chunk Quality Spot Checks
+
+**Sampling method:** Deterministic random sampling using seed 11.
+**Corpus state:** Existing persisted chunks before reprocessing with the latest table-extraction and chunk-quality improvements.
+**Sample size:** 5 Fixed standalone retrieval chunks and 5 Structure child retrieval chunks.
+**Document represented:** Guidelines for Programmatic Management of Drug Resistant Tuberculosis in India 2021.
+
+### Fixed Strategy - Five Samples
+
+| Chunk ID | Page | Tokens | Observation |
+|---|---:|---:|---|
+| 4463 | 126 | 400 | Starts mid-sentence and ends mid-content, showing boundary splitting. |
+| 4886 | 306 | 390 | Repeated table footnote text reduces content quality and introduces duplication. |
+| 4573 | 168 | 399 | Contains detailed information but starts and ends mid-sentence. |
+| 4877 | 300 | 236 | Checklist table is flattened, with empty cells and limited table context. |
+| 4799 | 272 | 35 | Heading, document title and page footer are combined in a small chunk. |
+
+**Fixed strategy finding:** Chunk sizes are relatively consistent, but sentence boundaries, table structure and heading context are not always preserved.
+
+### Structure-Aware Strategy - Five Samples
+
+| Chunk ID | Kind | Page | Tokens | Observation |
+|---|---|---:|---:|---|
+| 2292 | heading | 143 | 12 | Contains a complete DST instruction but is isolated from surrounding context. |
+| 3986 | paragraph | 332 | 59 | Form/table content is flattened into text, making its layout difficult to interpret. |
+| 2732 | paragraph | 189 | 27 | Coherent introductory sentence, but short and dependent on surrounding context. |
+| 3949 | table | 327 | 400 | Table content is retained, but repeated cell text indicates duplication. |
+| 3639 | paragraph | 293 | 5 | Contains only "Major observation"; insufficient standalone retrieval context. |
+
+**Structure-aware finding:** Headings, paragraphs and tables can be represented as distinct semantic blocks. However, tiny fragments and duplicated table content remain retrieval-quality limitations.
+
+### Comparative Conclusion
+
+Fixed chunking provides more consistent chunk sizes, but can split sentences and flatten tables. Structure-aware chunking preserves semantic block types and heading context, but can generate very small or incomplete retrieval chunks.
+
+The samples support further improvements to short-fragment handling, table extraction and retrieval-context preservation. These observations describe the existing persisted corpus and must be compared against a newly reprocessed corpus before claiming that the improvements resolved them.
+
+
+### Q1 Retrieval Evidence - Fixed vs Structure
+
+**Question:** What diagnostic test does NTEP recommend first for a presumptive TB patient?
+
+**Expected answer:** Upfront molecular testing using NAAT.
+
+**Source:** National Guidelines for Management of DR-TB 2025, page 23.
+
+| Strategy | Chunk ID | Kind | Tokens | Observation |
+|---|---:|---|---:|---|
+| Fixed | 4039 | text | 312 | Contains the exact upfront molecular testing statement with surrounding section content. |
+| Structure | 230 | paragraph | 113 | Focused paragraph containing the NAAT recommendation and upfront molecular testing statement. |
+| Structure | 23 | parent | 313 | Provides the broader section context for the retrieved paragraph. |
+
+**Finding:** Both strategies contain the correct evidence. Structure provides a more focused retrieval child, while its parent retains the surrounding context. For this Q1 example, structure-aware chunking offers better retrieval granularity.
+
+
+### PDF Table Detection Improvement
+
+- Identified false-positive table detection on PDF page 21.
+- Replaced text-overlap filtering with geometry-based noise detection.
+- Rejects full-page false-positive detections and footer-only tables.
+- Preserves genuine clinical tables.
+
+Validation:
+
+| PDF Page | Expected Tables | Actual Tables | Result |
+|---|---:|---:|---|
+| 21 | 0 | 0 | PASS |
+| 41 | 3 | 3 | PASS |
+| 75 | 1 | 1 | PASS |
+
+- Parser tests and full test suite: 235 passed, 28 skipped.
+- Ruff check and formatting passed.
