@@ -218,6 +218,7 @@ async def test_project_pool_and_api_embedder_cooldown_integration():
         embed_api_key_1="key-1",  # pragma: allowlist secret
         embed_api_key_2="key-2",  # pragma: allowlist secret
         embed_api_key_3="key-3",  # pragma: allowlist secret
+        embed_active_key=1,
         embed_project_1_rpm=30,
         embed_project_2_rpm=30,
         embed_project_3_rpm=30,
