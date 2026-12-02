@@ -1904,4 +1904,37 @@ The vectors section in `docs/CAPACITY.md` was updated.
 - Unit tests: 264 passed.
 - Integration tests: 29 passed.
 - Embedding and project-pool targeted tests: 21 passed (included in the unit-test total).
-- Ingestion integration tests: 5 passed (included
+- Ingestion integration tests: 5 passed
+
+### D12 · Exceptional contribution: Multi-project embedding resilience
+
+**Beyond the original Day 12 implementation**, I extended the Gemini embedding infrastructure to support three independently configured API projects.
+
+**Implemented capabilities**
+- Three Gemini API project configurations with independent API keys, RPM and TPM limits.
+- Automatic project switching when a project exhausts its quota.
+- Rate-limit cooldown tracking and availability-aware waiting.
+- Token-based pacing to reduce quota pressure.
+- Batch-level database commits so completed embedding work survives interruptions.
+- SHA-256-based embedding caching to avoid recomputing previously embedded texts.
+
+**Automated validation**
+
+- `test_pool_loads_three_projects`: verifies three-project configuration.
+- `test_project_has_independent_configuration`: verifies independent project settings.
+- `test_rate_limit_records_project_cooldown`: verifies rate-limit cooldown recording.
+- `test_wait_until_available_waits_for_cooldown`: verifies cooldown-aware waiting.
+- `test_wait_does_not_affect_other_projects`: verifies project isolation.
+- `test_project_pool_and_api_embedder_cooldown_integration`: verifies API rate-limit and cooldown integration.
+- `test_quota_exhaustion_switches_project_and_retries_same_batch`: simulates Project 1 returning HTTP 429, switches to Project 2, and verifies that the same request payload succeeds.
+
+**Why this matters**
+
+Large-corpus embedding can be interrupted by API rate limits and project quota exhaustion. Multi-project failover, cooldown management and resumable caching improve the reliability of the ingestion pipeline without requiring completed vectors to be generated again.
+
+**Fallback clarification**
+- Implemented: Gemini API project/key rotation.
+- Available as explicit opt-in: `LocalEmbedder`.
+- Not implemented: automatic cross-provider/model fallback.
+
+**Evidence limitation:** Automated tests demonstrate quota failover from Project 1 to Project 2. Project 3 configuration is tested, but a complete live three-project failover sequence has not been demonstrated. No claim of live quota rotation across all three projects is made.
