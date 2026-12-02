@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from nikshaynavigator.db.chunks import ChunkRepository
 from nikshaynavigator.db.models import Document, IngestItem
 from nikshaynavigator.ingest.chunk import chunk_pages
+from nikshaynavigator.ingest.embed import EmbeddingError, embed_chunks
 from nikshaynavigator.ingest.fetch import (
     RETRYABLE,
     HostGate,
@@ -239,6 +240,7 @@ async def process(
             status = "done"
 
     pages = int((document.metadata_ or {}).get("pages", 0))
+
     # Generate and persist chunks before optional metadata extraction.
     chunk_repository = ChunkRepository(session)
     strategy = ctx["settings"].chunk_strategy
@@ -311,6 +313,38 @@ async def process(
 
         status = "done"
 
+    # Generate embeddings for chunks that are not already cached.
+    embedder = ctx.get("embedder")
+
+    if embedder is not None:
+        try:
+            async with ctx["embed_lock"]:
+                result = await embed_chunks(
+                    session,
+                    embedder,
+                    strategy,
+                    batch=ctx["settings"].embed_batch,
+                    pace=ctx.get("embed_pace"),
+                    document_id=document.id,
+                )
+
+            if result["embedded"]:
+                status = "done"
+
+            logger.info(
+                "Document %s: embedded %s chunks (%s tokens, %s batches)",
+                document.id,
+                result["embedded"],
+                result["tokens"],
+                result["batches"],
+            )
+
+        except EmbeddingError as error:
+            if error.status in (400, 401, 403, 404):
+                raise Permanent(f"embed: {error}") from error
+
+            raise
+
     return status, pages
 
 
@@ -348,6 +382,7 @@ async def ingest_document(
                 item,
             )
             item.error = ""
+
         except asyncio.CancelledError:
             await session.rollback()
 
@@ -359,6 +394,7 @@ async def ingest_document(
                 await session.commit()
 
             raise
+
         except Permanent as error:
             await session.rollback()
 
