@@ -37,3 +37,6 @@ data/raw/
 *.part
 
 eval/cache/
+
+# Local data backups - never commit
+backups/

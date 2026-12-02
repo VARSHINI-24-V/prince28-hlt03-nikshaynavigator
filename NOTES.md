@@ -1786,3 +1786,122 @@ Validation:
 
 - Parser tests and full test suite: 235 passed, 28 skipped.
 - Ruff check and formatting passed.
+
+# Day 12 - Embeddings, Retrieval Evaluation and Capacity
+
+**Date:** 2 December 2026
+**Branch:** `feat/day-12-embeddings`
+
+## 1. Embedding Infrastructure
+
+- Added `src/nikshaynavigator/ingest/embed.py`.
+- Implemented API, local and fake embedder interfaces.
+- Added vector normalization and cosine similarity utilities.
+- Added batched chunk embedding and embedding-cache support.
+- Added configurable embedding model, dimensions, batch size and API keys.
+- Added `embedding_cache` database migration.
+- Added `src/nikshaynavigator/ingest/project_pool.py` for multiple embedding projects, quota handling and rate-limit cooldowns.
+
+## 2. Retrieval Infrastructure
+
+- Added `src/nikshaynavigator/db/retrieval.py`.
+- Implemented retrieval using cached vectors, model and dimensions.
+- Retrieval filters to structure-aware child chunks, excluding parent chunks.
+- Added unit and PostgreSQL integration tests for retrieval.
+
+## 3. Retrieval Evaluation Dataset
+
+- Created `eval/retrieval_set.jsonl` with 10 evaluation questions.
+- Included expected source documents and page references.
+- Question 6 is intentionally unanswerable and has an empty expected-result list.
+- Question 10 is also treated as unanswerable because the question concerns application-level source-citation requirements rather than a specific guideline document.
+- Added `src/nikshaynavigator/retrieval/evalset.py`.
+- Implemented first-hit ranking, Hit@k and MRR evaluation support.
+
+**Dataset validation:**
+- Total questions: 10
+- Answerable: 8
+- Unanswerable: 2
+- TODO placeholders: 0
+
+## 4. Embedding Cache and Corpus Status
+
+- Embedding model inspected: `gemini-embedding-001`.
+- Dimensions: 768.
+- Eligible structure child chunks: 4,233.
+- Cached: 4,233.
+- Missing: 0.
+
+### Second-run cache-hit verification — 2 December 2026
+
+Executed:
+
+`uv run python scripts/embed_corpus.py`
+
+Results:
+- Model: `gemini-embedding-001`
+- Total chunk texts: 4,233
+- Cached: 4,233
+- Missing: 0
+- Newly embedded: 0
+- Estimated tokens: 0
+- Batches: 0
+
+**Result:** Cache hit verified successfully. The second run required no new embedding requests.
+
+### Gemini-2 comparison status
+
+- A comparison run for `gemini-embedding-2` was started.
+- The comparison was interrupted by provider quota exhaustion (HTTP 429).
+- Successfully generated vectors were saved before interruption.
+- The comparison can resume using the existing embedding cache.
+- Latest missing-text inspection:
+  - Model: `gemini-embedding-2`
+  - Dimensions: 768
+  - Missing chunk rows: 3,686
+  - Missing unique texts: 3,561
+
+**Limitation:** The embedding-model comparison is not complete. No final comparative Hit@5, MRR or model-selection decision is claimed.
+
+## 5. Vector Capacity Estimate
+
+Generated the vector-capacity report using:
+
+`uv run python scripts/vector_capacity.py --full-pages 5000`
+
+Measured corpus:
+- Pages: 1,018
+- Chunks: 4,376
+- Estimated tokens: 586,885
+- Average: approximately 4.3 chunks per page
+
+Projected 5,000-page corpus:
+- Estimated chunks: 21,493
+
+| Dimensions | Current vector storage | 5,000-page target |
+|---|---:|---:|
+| 768 | 13.4 MB | 66.0 MB |
+| 3,072 | 53.8 MB | 264.1 MB |
+| 256 | 4.5 MB | 22.0 MB |
+
+Estimated one-time embedding cost:
+- Current measured corpus: Rs. 8.36
+- 5,000-page target: Rs. 41.08
+
+These are script-based estimates, not measured production storage or billing figures. Index overhead is additional.
+
+The vectors section in `docs/CAPACITY.md` was updated.
+
+## 6. Worker Integration
+
+- Updated `src/nikshaynavigator/workers/ingest.py` to embed chunks during ingestion.
+- Updated `src/nikshaynavigator/workers/main.py` to initialize the embedder and embedding project pool.
+- Added token pacing, quota-exhaustion project switching and an embedding lock.
+- Added embedder shutdown handling.
+
+## 7. Verification
+
+- Unit tests: 264 passed.
+- Integration tests: 29 passed.
+- Embedding and project-pool targeted tests: 21 passed (included in the unit-test total).
+- Ingestion integration tests: 5 passed (included

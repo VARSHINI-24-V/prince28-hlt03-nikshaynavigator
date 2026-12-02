@@ -11,7 +11,9 @@ from arq.connections import RedisSettings
 from nikshaynavigator.config import get_settings
 from nikshaynavigator.db.llm_calls import LlmCallRepository
 from nikshaynavigator.db.session import make_engine, make_sessionmaker
+from nikshaynavigator.ingest.embed import TokenPace, build_embedder
 from nikshaynavigator.ingest.fetch import make_client
+from nikshaynavigator.ingest.project_pool import EmbeddingProjectPool
 from nikshaynavigator.llm.doc_meta import DocMeta
 from nikshaynavigator.llm.extract import LLMGateway
 from nikshaynavigator.llm.gateway import build_gateway
@@ -45,6 +47,50 @@ async def startup(ctx: dict) -> None:
         recorder=record_llm_call,
     )
 
+    # Initialize the shared embedding client and project quota manager.
+    project_pool = EmbeddingProjectPool(settings)
+    active_project = project_pool.get_active_project()
+    embed_pace = TokenPace(active_project.tpm)
+
+    async def before_embed() -> None:
+        await project_pool.wait_until_available(project_pool.active_project_id)
+
+    def on_rate_limit(retry_after: float) -> None:
+        project_pool.record_rate_limit(
+            project_pool.active_project_id,
+            retry_after,
+        )
+
+    async def on_quota_exhausted():
+        current_id = project_pool.active_project_id
+        project_pool.mark_quota_exhausted(current_id)
+
+        next_project = project_pool.get_next_available_project()
+        embed_pace.set_limit(next_project.tpm)
+
+        logger.warning(
+            "Embedding quota exhausted for project %s; switching to project %s",
+            current_id,
+            next_project.project_id,
+        )
+
+        return next_project
+
+    embedder = build_embedder(
+        settings,
+        project=active_project,
+        on_rate_limit=on_rate_limit,
+        before_embed=before_embed,
+        on_quota_exhausted=on_quota_exhausted,
+    )
+
+    logger.info(
+        "Embedding enabled: model=%s, dimensions=%s, active_project=%s",
+        settings.embed_model,
+        settings.embed_dims,
+        active_project.project_id,
+    )
+
     # Set extraction only when both a prompt and a model provider exist.
     versions = find_prompts("extract", settings.prompts_dir)
     extraction = None
@@ -74,6 +120,12 @@ async def startup(ctx: dict) -> None:
     ctx["extract"] = extraction
     ctx["parse_lock"] = asyncio.Lock()
 
+    # Embedding resources.
+    ctx["project_pool"] = project_pool
+    ctx["embedder"] = embedder
+    ctx["embed_pace"] = embed_pace
+    ctx["embed_lock"] = asyncio.Lock()
+
     # ARQ creates this Redis connection and exposes it in ctx.
     redis = ctx["redis"]
 
@@ -90,6 +142,12 @@ async def startup(ctx: dict) -> None:
 
 async def shutdown(ctx: dict) -> None:
     """Close shared resources when the worker shuts down."""
+
+    embedder = ctx.get("embedder")
+
+    if embedder is not None:
+        await embedder.aclose()
+        logger.info("Embedding client closed")
 
     http: httpx.AsyncClient | None = ctx.get("http")
 

@@ -53,3 +53,20 @@ Full corpus target: All applicable guidelines, modules and circulars (5,000+ pag
 4. **What changes if the corpus grows 10 times?**
 
    At approximately 50,000 pages, the projected corpus would contain 22.09 million tokens and 44,189 chunks. Estimated embedding cost becomes Rs 419.80 and vector storage approximately 172.6 MB, assuming the same embedding dimensions and chunk size. Database storage and processing requirements also increase.
+
+## Vectors (Day 12)
+
+<!-- vectors:start -->
+Measured today: 4,376 chunks from 1,018 pages = 4.3 chunks per page, 586,885 tokens.
+
+| | Today | Full target (5,000 pages) |
+|---|---|---|
+| Chunks | 4,376 | 21,493 |
+| Vectors at 768 numbers | 13.4 MB | 66.0 MB |
+| The same at 3072 numbers | 53.8 MB | 264.1 MB |
+| The same at 256 numbers | 4.5 MB | 22.0 MB |
+| Embedding everything once, list price | Rs 8.36 | Rs 41.08 |
+
+Rule: memory = chunks x numbers per vector x 4 bytes. Allow the same again for the index.
+For 1,000,000 chunks at 768 numbers: 3.1 GB of vectors.
+<!-- vectors:end -->
