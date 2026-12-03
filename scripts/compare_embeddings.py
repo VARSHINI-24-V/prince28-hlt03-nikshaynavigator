@@ -30,7 +30,12 @@ from nikshaynavigator.ingest.embed import (
     embed_chunks,
 )
 from nikshaynavigator.ingest.project_pool import EmbeddingProjectPool
-from nikshaynavigator.retrieval.evalset import first_hit, load_cases, summarise
+from nikshaynavigator.retrieval.evalset import (
+    first_hit,
+    load_cases,
+    multi_document_recall_at_k,
+    summarise,
+)
 
 START, END = "<!-- embeddings:start -->", "<!-- embeddings:end -->"
 
@@ -130,9 +135,17 @@ async def run_model(session, settings, spec: str, cases, args) -> dict:
         questions = await embedder.embed([case.q for case in cases], query=True)
         millis = (time.perf_counter() - started) * 1000 / max(1, len(cases))
 
-        ranks, best, lists = [], {"yes": [], "no": []}, []
+        ranks = []
+        best = {"yes": [], "no": []}
+        lists = []
+        multi_doc_recalls = []
+
         for case, vector in zip(cases, questions, strict=True):
             results = top(vector, rows, max(args.k, 20))
+            if len(case.expect) > 1:
+                multi_doc_recalls.append(
+                    multi_document_recall_at_k(case, results, args.k)
+                )
             lists.append(results[: args.k])
             best["yes" if case.answerable else "no"].append(
                 results[0]["score"] if results else 0.0
@@ -150,6 +163,9 @@ async def run_model(session, settings, spec: str, cases, args) -> dict:
             "lists": lists,
             "best_yes": statistics.median(best["yes"]) if best["yes"] else 0.0,
             "best_no": max(best["no"]) if best["no"] else 0.0,
+            "multi_doc_recall": (
+                statistics.mean(multi_doc_recalls) if multi_doc_recalls else 0.0
+            ),
             **summarise(ranks, args.k),
         }
     finally:
@@ -159,12 +175,13 @@ async def run_model(session, settings, spec: str, cases, args) -> dict:
 
 def report(results: list[dict], cases, k: int) -> str:
     lines = [
-        f"| Model @ size | Hit@{k} | MRR | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |",
-        "|---|---|---|---|---|---|---|---|",
+        f"| Model @ size | Hit@{k} | MRR | Multi-Doc Recall@{k} | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         lines.append(
-            f"| {r['label']} | {r['hit']:.0%} | {r['mrr']:.2f} | {r['chunks']:,} | {r['mb']:.1f} "
+            f"| {r['label']} | {r['hit']:.0%} | {r['mrr']:.2f} "
+            f"| {r['multi_doc_recall']:.0%} | {r['chunks']:,} | {r['mb']:.1f} "
             f"| {r['ms']:.0f} | {r['best_yes']:.2f} | {r['best_no']:.2f} |"
         )
 
