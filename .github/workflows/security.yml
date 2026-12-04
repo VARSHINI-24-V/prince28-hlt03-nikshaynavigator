@@ -27,7 +27,7 @@ jobs:
             -t nikshaynavigator:${{ github.sha }} .
 
       - name: Generate SBOM
-        uses: anchore/sbom-action@v0.24.3
+        uses: anchore/sbom-action@v0.24.4
         with:
           image: nikshaynavigator:${{ github.sha }}
           format: spdx-json
