@@ -15,8 +15,10 @@ from nikshaynavigator.db.feedback import AnswerFeedbackRepository
 from nikshaynavigator.db.ingest_jobs import IngestRepository
 from nikshaynavigator.db.llm_calls import LlmCallRepository
 from nikshaynavigator.db.repository import DocumentRepository
+from nikshaynavigator.ingest.embed import Embedder
 from nikshaynavigator.ingest.fetch import Manifest
 from nikshaynavigator.llm.gateway import LLMGateway
+from nikshaynavigator.retrieval.retriever import Retriever
 from nikshaynavigator.workers.queue import (
     IngestQueue,
     close_queue,
@@ -161,3 +163,33 @@ QueueDep = Annotated[
     IngestQueue,
     Depends(get_queue),
 ]
+
+
+async def get_embedder(request: Request) -> Embedder:
+    """Provide the application embedding model."""
+    embedder = getattr(request.app.state, "embedder", None)
+
+    if embedder is None:
+        detail = getattr(
+            request.app.state,
+            "embedder_error",
+            "No embedding model is configured.",
+        )
+        raise HTTPException(status_code=503, detail=detail)
+
+    return embedder
+
+
+async def get_retriever(
+    embedder: Annotated[Embedder, Depends(get_embedder)],
+) -> Retriever:
+    """Provide a retriever using the configured chunking strategy."""
+    settings = get_settings()
+    return Retriever(
+        embedder=embedder,
+        strategy=settings.chunk_strategy,
+    )
+
+
+EmbedderDep = Annotated[Embedder, Depends(get_embedder)]
+RetrieverDep = Annotated[Retriever, Depends(get_retriever)]

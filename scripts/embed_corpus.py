@@ -11,12 +11,16 @@ from nikshaynavigator.ingest.embed import (
     embed_chunks,
 )
 from nikshaynavigator.ingest.project_pool import EmbeddingProjectPool
+from nikshaynavigator.retrieval.vector import clear_embeddings, index_embeddings
 
 
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--model", default=None)
+    parser.add_argument("--dims", type=int, default=None)
+    parser.add_argument("--strategy", default=None)
+    parser.add_argument("--reindex", action="store_true")
     args = parser.parse_args()
 
     settings = get_settings()
@@ -56,6 +60,7 @@ async def main():
     embedder = build_embedder(
         settings,
         model=args.model,
+        dims=args.dims,
         project=project,
         on_rate_limit=lambda delay: pool.record_rate_limit(
             embedder.project_id,
@@ -73,7 +78,10 @@ async def main():
 
     try:
         async with make_sessionmaker(engine)() as session:
-            strategy = settings.chunk_strategy
+            strategy = args.strategy or settings.chunk_strategy
+            if args.reindex:
+                cleared = await clear_embeddings(session)
+                print(f"Cleared {cleared} existing chunk vectors.")
 
             before = await cache_counts(
                 session,
@@ -100,6 +108,14 @@ async def main():
                     flush=True,
                 ),
             )
+
+            indexed = await index_embeddings(
+                session,
+                embedder.model,
+                embedder.dims,
+                strategy,
+            )
+            print(f"Indexed: {indexed} chunk(s) now have vectors in chunks.embedding.")
 
             after = await cache_counts(
                 session,

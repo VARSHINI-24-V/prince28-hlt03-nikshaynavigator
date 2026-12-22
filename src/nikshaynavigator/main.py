@@ -19,9 +19,11 @@ from nikshaynavigator.api.routes.ingest import router as ingest_router
 from nikshaynavigator.api.routes.pool_metrics import (
     router as pool_metrics_router,
 )
+from nikshaynavigator.api.routes.search import router as search_router
 from nikshaynavigator.config import get_settings
 from nikshaynavigator.db.llm_calls import LlmCallRepository
 from nikshaynavigator.db.session import make_engine, make_sessionmaker
+from nikshaynavigator.ingest.embed import EmbeddingError, build_embedder
 from nikshaynavigator.llm.gateway import build_gateway
 from nikshaynavigator.logging_setup import setup_logging
 
@@ -55,6 +57,18 @@ def create_app() -> FastAPI:
         app.state.session_factory = session_factory
         app.state.gateway = gateway
         app.state.system_prompt = system_prompt
+
+        embedder = None
+        app.state.embedder = None
+        app.state.embedder_error = None
+
+        try:
+            embedder = build_embedder(settings)
+            app.state.embedder = embedder
+            logger.info("API embedding model initialized")
+        except EmbeddingError as error:
+            app.state.embedder_error = "No embedding model is configured."
+            logger.warning("API search unavailable: %s", error)
 
         worker = None
         worker_task = None
@@ -90,6 +104,9 @@ def create_app() -> FastAPI:
                 with suppress(asyncio.CancelledError, Exception):
                     await worker_task
 
+            if embedder is not None and hasattr(embedder, "aclose"):
+                await embedder.aclose()
+
             await engine.dispose()
 
     app = FastAPI(
@@ -117,6 +134,7 @@ def create_app() -> FastAPI:
     app.include_router(chat_router, prefix="/v1")
     app.include_router(feedback_router, prefix="/v1")
     app.include_router(ingest_router, prefix="/v1")
+    app.include_router(search_router, prefix="/v1")
 
     return app
 

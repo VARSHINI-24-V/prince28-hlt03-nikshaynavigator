@@ -35,6 +35,7 @@ from nikshaynavigator.llm.extract import (
     extract,
     save,
 )
+from nikshaynavigator.retrieval.vector import index_embeddings
 
 logger = logging.getLogger("nikshaynavigator.worker")
 
@@ -328,7 +329,15 @@ async def process(
                     document_id=document.id,
                 )
 
-            if result["embedded"]:
+            indexed = await index_embeddings(
+                session,
+                embedder.model,
+                embedder.dims,
+                strategy,
+                document.id,
+            )
+
+            if result["embedded"] or indexed:
                 status = "done"
 
             logger.info(
