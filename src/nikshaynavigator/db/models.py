@@ -3,6 +3,7 @@
 from datetime import date, datetime
 from typing import Any
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     CheckConstraint,
     DateTime,
@@ -140,7 +141,10 @@ class Chunk(Base):
     tokens: Mapped[int] = mapped_column(server_default="0")
     sha256: Mapped[str] = mapped_column(String(64))
     text: Mapped[str] = mapped_column(Text)
-
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(768),
+        nullable=True,
+    )
     document: Mapped[Document] = relationship(back_populates="chunks")
 
     parent: Mapped["Chunk | None"] = relationship(
@@ -166,6 +170,13 @@ class Chunk(Base):
         CheckConstraint(
             "strategy IN ('fixed', 'structure')",
             name="valid_chunk_strategy",
+        ),
+        Index(
+            "ix_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
         Index(
             "ix_chunks_metadata_gin",
