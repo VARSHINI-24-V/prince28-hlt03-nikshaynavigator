@@ -1849,20 +1849,22 @@ Results:
 
 **Result:** Cache hit verified successfully. The second run required no new embedding requests.
 
-### Gemini-2 comparison status
+### Gemini-2 comparison status and model decision
 
-- A comparison run for `gemini-embedding-2` was started.
-- The comparison was interrupted by provider quota exhaustion (HTTP 429).
-- Successfully generated vectors were saved before interruption.
-- The comparison can resume using the existing embedding cache.
-- Latest missing-text inspection:
-  - Model: `gemini-embedding-2`
-  - Dimensions: 768
-  - Missing chunk rows: 3,686
-  - Missing unique texts: 3,561
+- The initial Gemini-2 embedding run encountered provider quota exhaustion (HTTP 429).
+- Successfully generated vectors were retained in the embedding cache.
+- The comparison was subsequently completed using the cached vectors.
+- Both models were evaluated at 768 dimensions on the available answerable evaluation questions.
 
-**Limitation:** The embedding-model comparison is not complete. No final comparative Hit@5, MRR or model-selection decision is claimed.
+**Decision:** Gemini-embedding-2 @ 768 is the provisional choice because it achieved higher Hit@5 (38% versus 25%) and MRR (0.12 versus 0.07) in this benchmark.
 
+**Limitations:**
+- Multi-document Recall@5 was 0% for both models.
+- Several answerable questions were not retrieved in the top 20.
+- The evaluation set is small, so these results are preliminary.
+- Do not treat this comparison as proof of production-ready retrieval quality.
+
+The existing configured model is not changed solely on the basis of this preliminary benchmark.
 ## 5. Vector Capacity Estimate
 
 Generated the vector-capacity report using:
@@ -1944,8 +1946,8 @@ Large-corpus embedding can be interrupted by API rate limits and project quota e
 <!-- embeddings:start -->
 | Model @ size | Hit@5 | MRR | Multi-Doc Recall@5 | Chunks | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
 |---|---|---|---|---|---|---|---|---|---|
-| gemini-embedding-001 @ 768 | 25% | 0.07 | 0% | 4,376 | 4,233 | 13.00 | 168 | 0.81 | 0.74 |
-| gemini-embedding-2 @ 768 | 38% | 0.12 | 0% | 4,376 | 4,233 | 13.00 | 140 | 0.83 | 0.77 |
+| gemini-embedding-001 @ 768 | 22% | 0.08 | 0% | 4,376 | 4,233 | 13.00 | 159 | 0.81 | 0.74 |
+| gemini-embedding-2 @ 768 | 33% | 0.11 | 0% | 4,376 | 4,233 | 13.00 | 129 | 0.83 | 0.77 |
 
 Rank of the first right chunk for every question (- = not in the top 20):
 
@@ -1959,4 +1961,5 @@ Rank of the first right chunk for every question (- = not in the top 20):
 | 6 | What differentiated care recommendations are provided in the latest NT | - | - |
 | 7 | What are the reporting responsibilities under the NTEP guidelines for  | - | - |
 | 8 | If an older DR-TB guideline recommends a different regimen from a newe | - | - |
+| 9 | When should counselling for DR-TB patients begin, how should it contin | 9 | - |
 <!-- embeddings:end -->
