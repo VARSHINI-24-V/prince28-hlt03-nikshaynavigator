@@ -1938,3 +1938,25 @@ Large-corpus embedding can be interrupted by API rate limits and project quota e
 - Not implemented: automatic cross-provider/model fallback.
 
 **Evidence limitation:** Automated tests demonstrate quota failover from Project 1 to Project 2. Project 3 configuration is tested, but a complete live three-project failover sequence has not been demonstrated. No claim of live quota rotation across all three projects is made.
+
+## D12 · Embedding models compared
+
+<!-- embeddings:start -->
+| Model @ size | Hit@5 | MRR | Multi-Doc Recall@5 | Chunks | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
+|---|---|---|---|---|---|---|---|---|---|
+| gemini-embedding-001 @ 768 | 25% | 0.07 | 0% | 4,376 | 4,233 | 13.00 | 168 | 0.81 | 0.74 |
+| gemini-embedding-2 @ 768 | 38% | 0.12 | 0% | 4,376 | 4,233 | 13.00 | 140 | 0.83 | 0.77 |
+
+Rank of the first right chunk for every question (- = not in the top 20):
+
+| # | Question | gemini-embedding-001 @ 768 | gemini-embedding-2 @ 768 |
+|---|---|---|---|
+| 1 | What diagnostic test does NTEP recommend first for a presumptive TB pa | 5 | 5 |
+| 2 | Who is eligible for TB preventive treatment under the national guideli | 10 | 4 |
+| 3 | What nutritional support does Ni-kshay Poshan Yojana provide to TB pat | 5 | 2 |
+| 4 | A private doctor in Tiruvallur has a patient with rifampicin-resistant | - | - |
+| 5 | Compare what the 2021 and 2025 DR-TB guidelines say about shorter oral | 13 | - |
+| 6 | What differentiated care recommendations are provided in the latest NT | - | - |
+| 7 | What are the reporting responsibilities under the NTEP guidelines for  | - | - |
+| 8 | If an older DR-TB guideline recommends a different regimen from a newe | - | - |
+<!-- embeddings:end -->

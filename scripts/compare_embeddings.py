@@ -57,6 +57,7 @@ async def load_vectors(
     rows = []
     for chunk, title, url, vector in await session.execute(stmt):
         row = {
+            "_sha256": chunk.sha256,
             "document": title,
             "url": url,
             "path": chunk.metadata_.get("path", ""),
@@ -157,7 +158,8 @@ async def run_model(session, settings, spec: str, cases, args) -> dict:
             "label": f"{embedder.model} @ {embedder.dims}",
             "new": made["embedded"],
             "chunks": len(rows),
-            "mb": len(rows) * embedder.dims * 4 / 1e6,
+            "vectors": len({row["_sha256"] for row, _ in rows}),
+            "mb": len({row["_sha256"] for row, _ in rows}) * embedder.dims * 4 / 1e6,
             "ms": millis,
             "ranks": ranks,
             "lists": lists,
@@ -175,13 +177,14 @@ async def run_model(session, settings, spec: str, cases, args) -> dict:
 
 def report(results: list[dict], cases, k: int) -> str:
     lines = [
-        f"| Model @ size | Hit@{k} | MRR | Multi-Doc Recall@{k} | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |",
-        "|---|---|---|---|---|---|---|---|---|",
+        f"| Model @ size | Hit@{k} | MRR | Multi-Doc Recall@{k} | Chunks | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         lines.append(
             f"| {r['label']} | {r['hit']:.0%} | {r['mrr']:.2f} "
-            f"| {r['multi_doc_recall']:.0%} | {r['chunks']:,} | {r['mb']:.1f} "
+            f"| {r['multi_doc_recall']:.0%} | {r['chunks']:,} "
+            f"| {r['vectors']:,} | {r['mb']:.2f} "
             f"| {r['ms']:.0f} | {r['best_yes']:.2f} | {r['best_no']:.2f} |"
         )
 
