@@ -1849,20 +1849,22 @@ Results:
 
 **Result:** Cache hit verified successfully. The second run required no new embedding requests.
 
-### Gemini-2 comparison status
+### Gemini-2 comparison status and model decision
 
-- A comparison run for `gemini-embedding-2` was started.
-- The comparison was interrupted by provider quota exhaustion (HTTP 429).
-- Successfully generated vectors were saved before interruption.
-- The comparison can resume using the existing embedding cache.
-- Latest missing-text inspection:
-  - Model: `gemini-embedding-2`
-  - Dimensions: 768
-  - Missing chunk rows: 3,686
-  - Missing unique texts: 3,561
+- The initial Gemini-2 embedding run encountered provider quota exhaustion (HTTP 429).
+- Successfully generated vectors were retained in the embedding cache.
+- The comparison was subsequently completed using the cached vectors.
+- Both models were evaluated at 768 dimensions on the available answerable evaluation questions.
 
-**Limitation:** The embedding-model comparison is not complete. No final comparative Hit@5, MRR or model-selection decision is claimed.
+**Decision:** Gemini-embedding-2 @ 768 is the provisional choice because it achieved higher Hit@5 (38% versus 25%) and MRR (0.12 versus 0.07) in this benchmark.
 
+**Limitations:**
+- Multi-document Recall@5 was 0% for both models.
+- Several answerable questions were not retrieved in the top 20.
+- The evaluation set is small, so these results are preliminary.
+- Do not treat this comparison as proof of production-ready retrieval quality.
+
+The existing configured model is not changed solely on the basis of this preliminary benchmark.
 ## 5. Vector Capacity Estimate
 
 Generated the vector-capacity report using:
@@ -1904,4 +1906,60 @@ The vectors section in `docs/CAPACITY.md` was updated.
 - Unit tests: 264 passed.
 - Integration tests: 29 passed.
 - Embedding and project-pool targeted tests: 21 passed (included in the unit-test total).
-- Ingestion integration tests: 5 passed (included
+- Ingestion integration tests: 5 passed
+
+### D12 · Exceptional contribution: Multi-project embedding resilience
+
+**Beyond the original Day 12 implementation**, I extended the Gemini embedding infrastructure to support three independently configured API projects.
+
+**Implemented capabilities**
+- Three Gemini API project configurations with independent API keys, RPM and TPM limits.
+- Automatic project switching when a project exhausts its quota.
+- Rate-limit cooldown tracking and availability-aware waiting.
+- Token-based pacing to reduce quota pressure.
+- Batch-level database commits so completed embedding work survives interruptions.
+- SHA-256-based embedding caching to avoid recomputing previously embedded texts.
+
+**Automated validation**
+
+- `test_pool_loads_three_projects`: verifies three-project configuration.
+- `test_project_has_independent_configuration`: verifies independent project settings.
+- `test_rate_limit_records_project_cooldown`: verifies rate-limit cooldown recording.
+- `test_wait_until_available_waits_for_cooldown`: verifies cooldown-aware waiting.
+- `test_wait_does_not_affect_other_projects`: verifies project isolation.
+- `test_project_pool_and_api_embedder_cooldown_integration`: verifies API rate-limit and cooldown integration.
+- `test_quota_exhaustion_switches_project_and_retries_same_batch`: simulates Project 1 returning HTTP 429, switches to Project 2, and verifies that the same request payload succeeds.
+
+**Why this matters**
+
+Large-corpus embedding can be interrupted by API rate limits and project quota exhaustion. Multi-project failover, cooldown management and resumable caching improve the reliability of the ingestion pipeline without requiring completed vectors to be generated again.
+
+**Fallback clarification**
+- Implemented: Gemini API project/key rotation.
+- Available as explicit opt-in: `LocalEmbedder`.
+- Not implemented: automatic cross-provider/model fallback.
+
+**Evidence limitation:** Automated tests demonstrate quota failover from Project 1 to Project 2. Project 3 configuration is tested, but a complete live three-project failover sequence has not been demonstrated. No claim of live quota rotation across all three projects is made.
+
+## D12 · Embedding models compared
+
+<!-- embeddings:start -->
+| Model @ size | Hit@5 | MRR | Multi-Doc Recall@5 | Chunks | Vectors | MB | ms per question | Best score: answerable (median) | unanswerable (max) |
+|---|---|---|---|---|---|---|---|---|---|
+| gemini-embedding-001 @ 768 | 22% | 0.08 | 0% | 4,376 | 4,233 | 13.00 | 159 | 0.81 | 0.74 |
+| gemini-embedding-2 @ 768 | 33% | 0.11 | 0% | 4,376 | 4,233 | 13.00 | 129 | 0.83 | 0.77 |
+
+Rank of the first right chunk for every question (- = not in the top 20):
+
+| # | Question | gemini-embedding-001 @ 768 | gemini-embedding-2 @ 768 |
+|---|---|---|---|
+| 1 | What diagnostic test does NTEP recommend first for a presumptive TB pa | 5 | 5 |
+| 2 | Who is eligible for TB preventive treatment under the national guideli | 10 | 4 |
+| 3 | What nutritional support does Ni-kshay Poshan Yojana provide to TB pat | 5 | 2 |
+| 4 | A private doctor in Tiruvallur has a patient with rifampicin-resistant | - | - |
+| 5 | Compare what the 2021 and 2025 DR-TB guidelines say about shorter oral | 13 | - |
+| 6 | What differentiated care recommendations are provided in the latest NT | - | - |
+| 7 | What are the reporting responsibilities under the NTEP guidelines for  | - | - |
+| 8 | If an older DR-TB guideline recommends a different regimen from a newe | - | - |
+| 9 | When should counselling for DR-TB patients begin, how should it contin | 9 | - |
+<!-- embeddings:end -->

@@ -96,3 +96,43 @@ def summarise(ranks: list[int | None], k: int = 5) -> dict[str, float]:
         "hit": hits / len(ranks),
         "mrr": sum(reciprocal_ranks) / len(ranks),
     }
+
+
+def multi_document_recall_at_k(
+    case: EvalCase,
+    results: list[dict],
+    k: int = 5,
+) -> float:
+    """Calculate the fraction of expected document/page targets found in top-k."""
+    if k < 1:
+        raise ValueError("k must be at least 1")
+
+    if not case.expect:
+        return 0.0
+
+    retrieved = results[:k]
+    found = 0
+
+    for expected in case.expect:
+        for result in retrieved:
+            document = " ".join(
+                str(result.get(field, "") or "")
+                for field in ("document", "document_title", "path", "url")
+            ).casefold()
+
+            if expected.doc.casefold() not in document:
+                continue
+
+            page_no = result.get("page_no")
+            page_end = result.get("page_end") or page_no
+
+            if expected.page is not None:
+                if page_no is None or page_end is None:
+                    continue
+                if not page_no <= expected.page <= page_end:
+                    continue
+
+            found += 1
+            break
+
+    return found / len(case.expect)
